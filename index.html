@@ -1725,9 +1725,19 @@ async function tesMegaMegaKas() {
   const backupStorage = localStorage.getItem(STORAGE_KEY);
   const backupConfig = localStorage.getItem(SYNC_CONFIG_KEY);
   
+  // Matikan sync agar tidak nembak ke Spreadsheet asli
   syncConfig.webAppUrl = '';
   state = { listKas: [] };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  
+  // RESET FILTER AGAR TES TIDAK TERHALANG
+  periodeKas = 'bulanan';
+  filterTipeAktif = 'semua';
+  filterKategoriAktif = 'semua';
+  document.getElementById('filterTipeKas').value = 'semua';
+  document.getElementById('filterKategoriKas').value = 'semua';
+  setPeriodeKas('bulanan');
+  
   renderSemua();
 
   try {
@@ -1775,7 +1785,17 @@ async function tesMegaMegaKas() {
     
     setPeriodeKas('rentang'); await delay(100);
     cek("Filter Rentang Muncul", !document.getElementById('wrapRentangTanggalKas').classList.contains('hidden'));
-    setPeriodeKas('harian');
+    setPeriodeKas('bulanan'); // Kembalikan ke bulanan untuk tes selanjutnya
+
+    console.log("\n📌 FASE 3.5: Filter Tipe & Kategori");
+    // Saat ini ada 2 pengeluaran (200k & 150k) dan 1 pemasukan (5jt)
+    setFilterTipe('Pemasukan'); await delay(100);
+    cek("Filter Tipe Pemasukan", document.getElementById('txtKeluarBulanIni').textContent === 'Rp 0');
+    
+    setFilterTipe('Pengeluaran'); await delay(100);
+    cek("Filter Tipe Pengeluaran", document.getElementById('txtMasukBulanIni').textContent === 'Rp 0');
+    
+    setFilterTipe('semua'); // Reset
 
     console.log("\n📌 FASE 4: Anggaran (Traffic Light)");
     document.getElementById('inputAnggaran').value = '1.000.000';
@@ -1837,6 +1857,12 @@ async function tesMegaMegaKas() {
     document.getElementById('inputNominal').value = '';
     document.getElementById('inputKeterangan').value = '';
     document.getElementById('inputAnggaran').value = localStorage.getItem('BUKU_KAS_BUDGET') || '';
+    
+    // Reset filter ke kondisi semula
+    setPeriodeKas('bulanan');
+    setFilterTipe('semua');
+    setFilterKategori('semua');
+    updateDropdownKategori();
 
     console.log("\n========================================");
     if (gagal === 0) {
