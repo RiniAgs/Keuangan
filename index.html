@@ -56,13 +56,12 @@
       <p class="text-xs text-slate-500 mt-1">Masukkan URL Web App + Token API.</p>
     </div>
     <div class="space-y-3">
-      <div>
-        <label class="block text-xs font-bold text-slate-600 mb-1">URL Web App</label>
-        <input type="text" id="syncUrlInput" placeholder="https://script.google.com/macros/s/..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none">
-      </div>
-      <div>
-        <label class="block text-xs font-bold text-slate-600 mb-1">API Token</label>
-        <input type="password" id="syncTokenInput" placeholder="KAS_TOKEN_2026" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none">
+      <!-- URL disembunyikan, otomatis pakai DEFAULT_WEBAPP_URL -->
+      <input type="hidden" id="syncUrlInput">
+      <!-- URL sudah di-hardcode di script, tidak perlu input manual -->
+      <input type="hidden" id="syncUrlInput">
+      <div class="bg-blue-50 border border-blue-100 rounded-xl p-2.5 mb-1 text-[11px] text-blue-800">
+        🔒 URL Web App sudah tersambung otomatis. Cukup masukkan Token Anda.
       </div>
     </div>
     <div class="flex justify-end gap-2 mt-4">
@@ -286,7 +285,7 @@ const DELETED_IDS_KEY = 'BUKU_KAS_DELETED_IDS_V1';
 const TRASH_KEY = 'BUKU_KAS_TRASH_V1';
 const LAST_SYNC_KEY = 'BUKU_KAS_LAST_SYNC';
 const LOCAL_RESET_KEY = 'BUKU_KAS_LOCAL_RESET_AT';
-const DEFAULT_WEBAPP_URL = ''; // <-- opsional, isi URL /exec Anda
+const DEFAULT_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbzrLvV2xsCSxlBY1C1CLWDwvXSgPLa-J_B1yJDhgXuXrEWZGiUZPjE1q4JiR6jJfMSutw/exec'; // <-- opsional, isi URL /exec Anda
 
 // ===== STATE =====
 let state = { listKas: [] };
@@ -377,9 +376,15 @@ function muatKonfigurasiSync() {
     const rawCfg = localStorage.getItem(SYNC_CONFIG_KEY);
     if (rawCfg) {
       const p = JSON.parse(rawCfg);
-      syncConfig = { webAppUrl: String(p.webAppUrl || '').trim(), apiToken: String(p.apiToken || '').trim() };
+      syncConfig = { 
+        webAppUrl: String(p.webAppUrl || DEFAULT_WEBAPP_URL).trim(), 
+        apiToken: String(p.apiToken || '').trim() 
+      };
+    } else {
+      // Belum pernah setup: URL tetap diambil dari hardcode, token kosong
+      syncConfig = { webAppUrl: DEFAULT_WEBAPP_URL, apiToken: '' };
     }
-  } catch (e) { syncConfig = { webAppUrl: '', apiToken: '' }; }
+  } catch (e) { syncConfig = { webAppUrl: DEFAULT_WEBAPP_URL, apiToken: '' }; }
   try { const q = localStorage.getItem(SYNC_QUEUE_KEY); syncQueue = q ? JSON.parse(q) : []; if (!Array.isArray(syncQueue)) syncQueue = []; } catch (e) { syncQueue = []; }
   try {
     const d = localStorage.getItem(DELETED_IDS_KEY);
@@ -473,7 +478,7 @@ function updateStatusSyncUI() {
 
 // ===== MODAL SYNC =====
 function bukaModalSync() {
-  document.getElementById('syncUrlInput').value = syncConfig.webAppUrl || DEFAULT_WEBAPP_URL || '';
+  document.getElementById('syncUrlInput').value = DEFAULT_WEBAPP_URL;
   document.getElementById('syncTokenInput').value = '';
   document.getElementById('syncConfigModal').classList.remove('hidden');
 }
@@ -483,7 +488,7 @@ function handleSyncButton() {
   else bukaModalSync();
 }
 function simpanTokenSync() {
-  const url = document.getElementById('syncUrlInput').value.trim();
+  const url = (document.getElementById('syncUrlInput').value.trim() || DEFAULT_WEBAPP_URL).trim();
   const token = document.getElementById('syncTokenInput').value.trim();
   if (!url || token.length < 3) { showToast('URL dan Token wajib diisi.', 'error'); return; }
   syncConfig = { webAppUrl: url, apiToken: token };
