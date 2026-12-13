@@ -442,9 +442,16 @@
 
     <div id="areaVoiceKas" class="shrink-0 flex flex-col items-center pb-2">
       <span id="statusVoiceKas" class="text-[10px] font-bold text-slate-500 mb-3">Tekan Mic untuk mulai bicara</span>
+      <!-- Input File Hidden untuk Kamera & Galeri -->
+      <input type="file" id="inputFotoStruk" accept="image/*" class="hidden" onchange="prosesScanStruk(this)">
+
       <div class="flex items-center gap-2 sm:gap-4">
         <button id="btnKonfirmasiKas" type="button" onclick="eksekusiKonfirmasiKas()" class="hidden px-3 py-2.5 rounded-xl bg-emerald-600 text-white text-[11px] sm:text-xs font-extrabold shadow-md">✅ Simpan</button>
         <button id="btnEditKas" type="button" onclick="bukaModalDariVoice()" class="hidden px-3 py-2.5 rounded-xl bg-blue-600 text-white text-[11px] sm:text-xs font-extrabold shadow-md">📝 Edit Form</button>
+        
+        <!-- Tombol Kamera -->
+        <button type="button" onclick="document.getElementById('inputFotoStruk').click()" class="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-blue-500 text-white flex items-center justify-center text-xl sm:text-2xl shadow-lg transition active:scale-95 border-4 border-white shrink-0" title="Scan Struk">📷</button>
+        
         <button id="btnMicKas" type="button" onclick="toggleMicKas()" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-orange-500 text-white flex items-center justify-center text-2xl sm:text-3xl shadow-lg transition active:scale-95 border-4 border-white shrink-0">🎤</button>
       </div>
     </div>
@@ -2509,6 +2516,132 @@ function renderTagihan() {
   }).join('');
   
   if (typeof updateNotifTagihan === 'function') updateNotifTagihan();
+}
+
+// ===== SCAN STRUK (VISION) =====
+function prosesScanStruk(input) {
+  if (!input.files || input.files.length === 0) return;
+  const file = input.files[0];
+  
+  // Batasi ukuran file (max 5MB)
+  if (file.size > 5 * 1024 * 1024) {
+    showToast('Ukuran foto terlalu besar. Maksimal 5MB.', 'error');
+    input.value = '';
+    return;
+  }
+
+  // JIKA OFFLINE, LANGSUNG ARAHKAN KE FORM MANUAL
+  if (!navigator.onLine) {
+    tambahChatKas('system', '⚠️ Anda sedang offline. Silakan isi form manual di bawah ini.');
+    setTimeout(() => {
+      tutupModalVoiceKas();
+      bukaModalTransaksi('Pengeluaran');
+      showToast('Mode Offline: Isi form manual.', 'error');
+    }, 1000);
+    input.value = '';
+    return;
+  }
+
+  tambahChatKas('system', '📸 Membaca struk Anda... Mohon tunggu.');
+  document.getElementById('statusVoiceKas').textContent = 'Membaca struk...';
+
+  const reader = new FileReader();
+  reader.onload = async function(e) {
+    const base64Image = e.target.result;
+
+    if (!syncConfig.webAppUrl || !syncConfig.apiToken) {
+      tambahChatKas('system', '❌ Gagal: Token API belum diatur. Silakan isi form manual.');
+      setTimeout(() => {
+        tutupModalVoiceKas();
+        bukaModalTransaksi('Pengeluaran');
+      }, 1000);
+      input.value = '';
+      return;
+    }
+
+    try {
+      const resp = await fetch(syncConfig.webAppUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          token: syncConfig.apiToken,
+          action: 'scan_struk',
+          image: base64Image
+        })
+      });
+
+      const data = await resp.json();
+      
+      if (data.success && data.data) {
+        let hasil = data.data;
+        
+        // Rangkai teks rincian item
+        let detailItem = [];
+        if (hasil.items && Array.isArray(hasil.items) && hasil.items.length > 0) {
+          hasil.items.forEach(it => {
+            detailItem.push(`${it.qty || 1}x ${it.nama}`);
+          });
+        }
+
+        let keteranganLengkap = hasil.keterangan || 'Belanja Struk';
+        if (detailItem.length > 0) {
+          keteranganLengkap += ` (${detailItem.join(', ')})`;
+        }
+
+        tambahChatKas('system', `✅ Struk terbaca (AI): Rp ${Number(hasil.nominal).toLocaleString('id-ID')} - ${keteranganLengkap}`);
+        
+        let parsed = {
+          intent: 'pengeluaran',
+          nominal: Number(hasil.nominal) || 0,
+          keterangan: keteranganLengkap,
+          kategori: hasil.kategori || 'Lainnya',
+          tanggal: hasil.tanggal || getTodayLocalYMD()
+        };
+
+        let listData = [parsed];
+        cekKelengkapanData(listData[0], listData, '📷 AI Vision');
+      } else {
+        // JIKA GROQ GAGAL, COBA BACKUP OCR GOOGLE DRIVE
+        tambahChatKas('system', '⚠️ AI utama gagal, mencoba Backup OCR Google...');
+        
+        try {
+          const respOcr = await fetch(syncConfig.webAppUrl, {
+            method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ token: syncConfig.apiToken, action: 'ocr_struk', image: base64Image })
+          });
+          const dataOcr = await respOcr.json();
+          
+          if (dataOcr.success && dataOcr.data) {
+            let h = dataOcr.data;
+            tambahChatKas('system', `✅ Struk terbaca (Backup OCR): Rp ${Number(h.nominal).toLocaleString('id-ID')} - ${h.keterangan}`);
+            let parsedOcr = {
+              intent: 'pengeluaran',
+              nominal: Number(h.nominal) || 0,
+              keterangan: h.keterangan || 'Belanja Struk',
+              kategori: h.kategori || 'Lainnya',
+              tanggal: h.tanggal || getTodayLocalYMD()
+            };
+            cekKelengkapanData(parsedOcr, [parsedOcr], '📷 Backup OCR');
+          } else {
+            throw new Error('OCR Gagal');
+          }
+        } catch (eOcr) {
+          tambahChatKas('system', '❌ Semua metode scan gagal. Silakan isi form manual.');
+          setTimeout(() => { tutupModalVoiceKas(); bukaModalTransaksi('Pengeluaran'); }, 1500);
+        }
+      }
+    } catch (err) {
+      tambahChatKas('system', '❌ Koneksi gagal: ' + err.message);
+      setTimeout(() => {
+        tutupModalVoiceKas();
+        bukaModalTransaksi('Pengeluaran');
+      }, 1500);
+    } finally {
+      input.value = ''; // Reset input
+      document.getElementById('statusVoiceKas').textContent = 'Tekan Mic untuk mulai bicara';
+    }
+  };
+  reader.readAsDataURL(file);
 }
 
 // ===== INIT =====
