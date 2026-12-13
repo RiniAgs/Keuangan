@@ -199,6 +199,7 @@
             <option value="semua">Semua Tipe</option>
             <option value="Pemasukan">Pemasukan</option>
             <option value="Pengeluaran">Pengeluaran</option>
+            <option value="Tabungan">Tabungan</option>
           </select>
         </div>
         <div>
@@ -267,9 +268,14 @@
   </section>
 
   <!-- RIWAYAT -->
-  <section id="page-riwayat" class="page-section">
+  <section id="page-riwayat" class="page-section relative">
     <input type="text" id="cariRiwayat" oninput="renderSemua()" placeholder="Cari keterangan / kategori..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none mb-4">
-    <div id="listRiwayat" class="space-y-3"></div>
+    <div id="listRiwayat" class="space-y-3 pb-16"></div>
+    
+    <!-- Tombol Tambah Manual -->
+    <button onclick="bukaModalTransaksi('Pengeluaran')" class="fixed bottom-24 right-5 w-14 h-14 bg-blue-600 text-white rounded-full shadow-lg z-40 flex items-center justify-center text-3xl font-light transition-transform active:scale-95 border-2 border-white" title="Tambah Transaksi Manual">
+      +
+    </button>
   </section>
 
   <!-- STATISTIK -->
@@ -393,9 +399,10 @@
 
     <div id="areaVoiceKas" class="shrink-0 flex flex-col items-center pb-2">
       <span id="statusVoiceKas" class="text-[10px] font-bold text-slate-500 mb-3">Tekan Mic untuk mulai bicara</span>
-      <div class="flex items-center gap-4">
-        <button id="btnKonfirmasiKas" type="button" onclick="eksekusiKonfirmasiKas()" class="hidden px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-md">✅ Simpan</button>
-        <button id="btnMicKas" type="button" onclick="toggleMicKas()" class="w-16 h-16 rounded-full bg-orange-500 text-white flex items-center justify-center text-3xl shadow-lg transition active:scale-95 border-4 border-white">🎤</button>
+      <div class="flex items-center gap-2 sm:gap-4">
+        <button id="btnKonfirmasiKas" type="button" onclick="eksekusiKonfirmasiKas()" class="hidden px-3 py-2.5 rounded-xl bg-emerald-600 text-white text-[11px] sm:text-xs font-extrabold shadow-md">✅ Simpan</button>
+        <button id="btnEditKas" type="button" onclick="bukaModalDariVoice()" class="hidden px-3 py-2.5 rounded-xl bg-blue-600 text-white text-[11px] sm:text-xs font-extrabold shadow-md">📝 Edit Form</button>
+        <button id="btnMicKas" type="button" onclick="toggleMicKas()" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-orange-500 text-white flex items-center justify-center text-2xl sm:text-3xl shadow-lg transition active:scale-95 border-4 border-white shrink-0">🎤</button>
       </div>
     </div>
 
@@ -468,8 +475,9 @@
     </div>
     <form onsubmit="simpanTransaksi(event)" class="space-y-4">
       <div class="flex bg-slate-100 p-1 rounded-xl">
-        <button type="button" id="btnTipeMasuk" onclick="setTipe('Pemasukan')" class="flex-1 py-2 rounded-lg text-xs font-bold bg-white text-emerald-600 shadow-sm">Pemasukan</button>
-        <button type="button" id="btnTipeKeluar" onclick="setTipe('Pengeluaran')" class="flex-1 py-2 rounded-lg text-xs font-bold text-slate-500">Pengeluaran</button>
+        <button type="button" id="btnTipeMasuk" onclick="setTipe('Pemasukan')" class="flex-1 py-2 rounded-lg text-[10px] sm:text-xs font-bold bg-white text-emerald-600 shadow-sm">Masuk</button>
+        <button type="button" id="btnTipeKeluar" onclick="setTipe('Pengeluaran')" class="flex-1 py-2 rounded-lg text-[10px] sm:text-xs font-bold text-slate-500">Keluar</button>
+        <button type="button" id="btnTipeTabungan" onclick="setTipe('Tabungan')" class="flex-1 py-2 rounded-lg text-[10px] sm:text-xs font-bold text-slate-500">Tabungan</button>
       </div>
       <input type="hidden" id="inputTipe" value="Pemasukan">
       <div id="wrapPemilik" class="hidden">
@@ -494,7 +502,9 @@
             <option>Makanan & Minuman</option><option>Transportasi</option>
             <option>Belanja Harian</option><option>Tagihan (Listrik/Air)</option>
             <option>Gaji / Pemasukan</option><option>Pendidikan</option>
-            <option>Kesehatan</option><option>Hiburan</option><option>Lainnya</option>
+            <option>Kesehatan</option><option>Hiburan</option>
+            <option>Tabungan (Cash)</option><option>Tabungan (Rekening)</option>
+            <option>Lainnya</option>
           </select>
         </div>
       </div>
@@ -546,6 +556,7 @@ let recognitionKas = null;
 let isListeningKas = false;
 let voiceModeKas = 'voice';
 let parsedKasData = []; 
+let kasWizard = { step: 'IDLE', data: {} }; // State untuk dialog interaktif
 
 function toYMD(dt) {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -955,6 +966,13 @@ function bukaHalaman(nama) {
     if (nama === 'beranda') btnMic.classList.remove('hidden');
     else btnMic.classList.add('hidden');
   }
+
+  // Sembunyikan tombol tambah manual (jika pindah halaman)
+  const btnTambahRiwayat = document.querySelector('#page-riwayat button');
+  if (btnTambahRiwayat) {
+    if (nama === 'riwayat') btnTambahRiwayat.classList.remove('hidden');
+    else btnTambahRiwayat.classList.add('hidden');
+  }
 }
 function gantiProfil(p) {
   currentProfile = p;
@@ -978,17 +996,18 @@ function renderSaldo() {
   if (lblMasuk) lblMasuk.textContent = 'Masuk (' + (periodeKas === 'semua' ? 'Semua' : rentang.label) + ')';
   if (lblKeluar) lblKeluar.textContent = 'Keluar (' + (periodeKas === 'semua' ? 'Semua' : rentang.label) + ')';
 
-  let m = 0, k = 0;
+  let m = 0, k = 0, tab = 0;
   state.listKas.forEach(item => {
     if (currentProfile !== 'Semua' && item.pemilik !== currentProfile) return;
     if (!inPeriodeKas(item.tanggal, rentang)) return;
     if (!inFilterKas(item)) return;
 
     if (item.tipe === 'Pemasukan') m += Number(item.nominal) || 0;
+    else if (item.tipe === 'Tabungan') tab += Number(item.nominal) || 0;
     else k += Number(item.nominal) || 0;
   });
   
-  document.getElementById('txtSaldo').textContent = formatRupiah(m - k);
+  document.getElementById('posSaldo').textContent = formatRupiah(m - k - tab);
   document.getElementById('txtMasukBulanIni').textContent = formatRupiah(m);
   document.getElementById('txtKeluarBulanIni').textContent = formatRupiah(k);
   
@@ -1108,13 +1127,18 @@ function tutupModalTransaksi() {
 }
 function setTipe(tipe) {
   document.getElementById('inputTipe').value = tipe;
-  const a = document.getElementById('btnTipeMasuk'), b = document.getElementById('btnTipeKeluar');
+  const a = document.getElementById('btnTipeMasuk'), b = document.getElementById('btnTipeKeluar'), c = document.getElementById('btnTipeTabungan');
+  
+  a.className = 'flex-1 py-2 rounded-lg text-[10px] sm:text-xs font-bold text-slate-500';
+  b.className = 'flex-1 py-2 rounded-lg text-[10px] sm:text-xs font-bold text-slate-500';
+  c.className = 'flex-1 py-2 rounded-lg text-[10px] sm:text-xs font-bold text-slate-500';
+
   if (tipe === 'Pemasukan') {
-    a.className = 'flex-1 py-2 rounded-lg text-xs font-bold bg-white text-emerald-600 shadow-sm';
-    b.className = 'flex-1 py-2 rounded-lg text-xs font-bold text-slate-500';
-  } else {
-    b.className = 'flex-1 py-2 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-sm';
-    a.className = 'flex-1 py-2 rounded-lg text-xs font-bold text-slate-500';
+    a.className = 'flex-1 py-2 rounded-lg text-[10px] sm:text-xs font-bold bg-white text-emerald-600 shadow-sm';
+  } else if (tipe === 'Pengeluaran') {
+    b.className = 'flex-1 py-2 rounded-lg text-[10px] sm:text-xs font-bold bg-white text-rose-600 shadow-sm';
+  } else if (tipe === 'Tabungan') {
+    c.className = 'flex-1 py-2 rounded-lg text-[10px] sm:text-xs font-bold bg-white text-blue-600 shadow-sm';
   }
 }
 function simpanTransaksi(e) {
@@ -1482,14 +1506,36 @@ function switchModeKas(mode) {
   }
 }
 
-function tambahChatKas(role, text) {
+function tambahChatKas(role, text, quickReplies = []) {
   const c = document.getElementById('chatKasContainer');
   const isUser = role === 'user';
   const div = document.createElement('div');
   div.className = isUser ? 'flex justify-end' : 'flex justify-start';
-  div.innerHTML = `<div class="${isUser ? 'bg-orange-500 text-white rounded-tr-sm' : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'} text-xs px-3 py-2 rounded-2xl max-w-[85%] shadow-sm">${esc(text)}</div>`;
+  
+  let innerHtml = `<div class="${isUser ? 'bg-orange-500 text-white rounded-tr-sm' : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'} text-xs px-3 py-2 rounded-2xl max-w-[85%] shadow-sm">
+    ${esc(text)}`;
+
+  if (quickReplies.length > 0) {
+    innerHtml += `<div class="flex flex-wrap gap-2 mt-2 pt-2 border-t border-slate-200/50">`;
+    quickReplies.forEach(reply => {
+      innerHtml += `<button type="button" onclick="jawabCepatKas('${reply.value}')" class="px-3 py-1.5 bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-[10px] font-bold hover:bg-slate-200 transition">${reply.label}</button>`;
+    });
+    innerHtml += `</div>`;
+  }
+  innerHtml += `</div>`;
+  
+  div.innerHTML = innerHtml;
   c.appendChild(div);
   c.scrollTop = c.scrollHeight;
+}
+
+function jawabCepatKas(teks) {
+  tambahChatKas('user', teks);
+  if (kasWizard.step !== 'IDLE') {
+    prosesJawabanWizard(teks);
+  } else {
+    prosesTeksKas(teks);
+  }
 }
 
 function toggleMicKas() {
@@ -1555,17 +1601,29 @@ function kirimTeksKas() {
   if (!text) return;
   tambahChatKas('user', text);
   inp.value = '';
-  prosesTeksKas(text);
+  
+  // Cek apakah bot sedang menunggu jawaban (Feedback Loop)
+  if (kasWizard.step !== 'IDLE') {
+    prosesJawabanWizard(text);
+  } else {
+    prosesTeksKas(text);
+  }
 }
 
 async function prosesTeksKas(teks) {
+  // Tangkap perintah Edit / Buka Modal
+  if (/^(edit|buka form|buka modal|ubah manual)/i.test(teks.trim())) {
+    bukaModalDariVoice();
+    return;
+  }
+
   tambahChatKas('system', '⏳ Menganalisis...');
   document.getElementById('btnKonfirmasiKas').classList.add('hidden');
+  document.getElementById('btnEditKas').classList.add('hidden');
 
   let parsed = null;
   let sumber = '';
 
-  // 1. KITA UTAMAKAN GROQ (AI) JIKA ONLINE & TERHUBUNG
   if (syncConfig.webAppUrl && syncConfig.apiToken && navigator.onLine) {
     try {
       const resp = await fetch(syncConfig.webAppUrl, {
@@ -1575,43 +1633,156 @@ async function prosesTeksKas(teks) {
       const data = await resp.json();
       if (data.success && data.data && data.data.data) {
         let ai = data.data.data;
-        if (ai.nominal > 0) {
-          parsed = { 
-            intent: ai.intent || 'pengeluaran', 
-            nominal: Number(ai.nominal) || 0, 
-            keterangan: ai.keterangan || '', 
-            kategori: ai.kategori || 'Lainnya',
-            tanggal: getTodayLocalYMD()
-          };
-          sumber = '🤖 AI (Groq)';
-        }
+        parsed = { 
+          intent: ai.intent || '', 
+          nominal: Number(ai.nominal) || 0, 
+          keterangan: ai.keterangan || '', 
+          kategori: ai.kategori || 'Lainnya',
+          tanggal: ai.tanggal || getTodayLocalYMD()
+        };
+        sumber = '🤖 AI (Groq)';
       }
     } catch (e) { console.error('Groq Error:', e); }
   }
 
-  // 2. JIKA GROQ GAGAL / OFFLINE, PAKAI PARSER LOKAL
   if (!parsed) {
     parsed = parseTeksKasLokal(teks);
     sumber = '⚙️ Lokal (Offline)';
   }
 
+  // Jika Gagal Total
   if (!parsed || (Array.isArray(parsed) && parsed.length === 0)) {
-    tambahChatKas('system', '❌ Maaf, sistem tidak paham. Coba sebutkan nominal dan keterangannya (misal: "pengeluaran 50rb bensin").');
+    tambahChatKas('system', '❌ Maaf, sistem tidak paham. Coba ketik ulang.');
+    document.getElementById('btnEditKas').classList.add('hidden'); // Sembunyikan tombol edit
     return;
   }
 
-  parsedKasData = Array.isArray(parsed) ? parsed : [parsed];
+  let listData = Array.isArray(parsed) ? parsed : [parsed];
+  cekKelengkapanData(listData[0], listData, sumber);
+}
 
+function cekKelengkapanData(data, listData, sumber) {
+  if (!data.nominal || data.nominal <= 0) {
+    kasWizard.step = 'ASK_NOMINAL';
+    kasWizard.data = { ...data, listData: listData, sumber: sumber };
+    tambahChatKas('system', `Oke, untuk "${data.keterangan || 'transaksi ini'}", berapa nominalnya?`);
+    return;
+  }
+
+  if (!data.intent) {
+    kasWizard.step = 'ASK_TIPE';
+    kasWizard.data = { ...data, listData: listData, sumber: sumber };
+    tambahChatKas('system', `Uang sebesar Rp ${data.nominal.toLocaleString('id-ID')} ini apa?`, true, [
+      {label: '⬇️ Pemasukan', value: 'Pemasukan'},
+      {label: '⬆️ Pengeluaran', value: 'Pengeluaran'},
+      {label: '💰 Tabungan', value: 'Tabungan'}
+    ]);
+    return;
+  }
+
+  if (!data.keterangan || data.keterangan.trim() === '') {
+    kasWizard.step = 'ASK_KETERANGAN';
+    kasWizard.data = { ...data, listData: listData, sumber: sumber };
+    tambahChatKas('system', `Ini dicatat untuk apa? (misal: Bensin, Gaji, Beli Buku)`);
+    return;
+  }
+
+  parsedKasData = listData;
+  tampilkanKonfirmasi(sumber);
+}
+
+function prosesJawabanWizard(teks) {
+  let input = teks.toLowerCase().trim();
+  
+  if (kasWizard.step === 'ASK_NOMINAL') {
+    let parsedNominal = parseTeksKasLokal(input);
+    let num = parsedNominal ? parsedNominal.nominal : (parseFloat(input.replace(/\D/g, '')) || 0);
+    
+    if (num <= 0) { 
+      tambahChatKas('system', 'Nominal tidak valid. Angka berapa? (misal: 50000)'); 
+      return; 
+    }
+    
+    kasWizard.data.nominal = num;
+    kasWizard.step = 'IDLE';
+    cekKelengkapanData(kasWizard.data, kasWizard.data.listData, kasWizard.data.sumber);
+    
+  } else if (kasWizard.step === 'ASK_TIPE') {
+    if (/masuk|pemasukan/i.test(input)) kasWizard.data.intent = 'pemasukan';
+    else if (/keluar|pengeluaran/i.test(input)) kasWizard.data.intent = 'pengeluaran';
+    else if (/tabung|tabungan/i.test(input)) kasWizard.data.intent = 'tabungan';
+    else { 
+      tambahChatKas('system', 'Pilih salah satu:', true, [
+        {label: '⬇️ Pemasukan', value: 'Pemasukan'},
+        {label: '⬆️ Pengeluaran', value: 'Pengeluaran'},
+        {label: '💰 Tabungan', value: 'Tabungan'}
+      ]); 
+      return; 
+    }
+    
+    kasWizard.step = 'IDLE';
+    cekKelengkapanData(kasWizard.data, kasWizard.data.listData, kasWizard.data.sumber);
+    
+  } else if (kasWizard.step === 'ASK_KETERANGAN') {
+    kasWizard.data.keterangan = teks;
+    kasWizard.step = 'IDLE';
+    cekKelengkapanData(kasWizard.data, kasWizard.data.listData, kasWizard.data.sumber);
+  }
+}
+
+function tampilkanKonfirmasi(sumber) {
   let ringkasanHtml = `<span class="text-[9px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded mb-1 inline-block">Diproses oleh: ${sumber}</span><br>Saya mendengar <b>${parsedKasData.length} transaksi</b>:<br><ul class="list-disc pl-4 mt-1">`;
   parsedKasData.forEach(p => {
-    ringkasanHtml += `<li><b>${p.tipe === 'pemasukan' ? 'Masuk' : 'Keluar'}</b>: Rp ${Number(p.nominal).toLocaleString('id-ID')} (${esc(p.keterangan || 'Tanpa Ket')} - ${p.kategori}) <i>tgl ${p.tanggal}</i></li>`;
+    let labelTipe = p.intent === 'pemasukan' ? 'Masuk' : p.intent === 'tabungan' ? 'Tabungan' : 'Keluar';
+    ringkasanHtml += `<li><b>${labelTipe}</b>: Rp ${Number(p.nominal).toLocaleString('id-ID')} (${esc(p.keterangan || 'Tanpa Ket')} - ${p.kategori}) <i>tgl ${p.tanggal}</i></li>`;
   });
-  ringkasanHtml += `</ul><br>Apakah data ini sudah benar?`;
+  ringkasanHtml += `</ul><br>Apakah data ini sudah benar? (Ketik "Edit" untuk ubah manual)`;
 
   tambahChatKas('system', ringkasanHtml.replace(/<[^>]*>?/gm, ''));
   
+  // Munculkan kedua tombol
   document.getElementById('btnKonfirmasiKas').classList.remove('hidden');
-  document.getElementById('statusVoiceKas').textContent = 'Silakan klik ✅ Simpan jika benar.';
+  document.getElementById('btnEditKas').classList.remove('hidden');
+  document.getElementById('statusVoiceKas').textContent = 'Pilih Simpan atau Edit.';
+}
+
+function bukaModalDariVoice() {
+  // Ambil data pertama jika ada
+  let dataToEdit = parsedKasData[0] || kasWizard.data;
+  if (!dataToEdit || (!dataToEdit.nominal && !dataToEdit.keterangan)) {
+    showToast('Tidak ada data yang bisa diedit.', 'error');
+    return;
+  }
+
+  tutupModalVoiceKas();
+  
+  // Tentukan tipe
+  let tipe = 'Pengeluaran';
+  if (dataToEdit.intent === 'pemasukan') tipe = 'Pemasukan';
+  else if (dataToEdit.intent === 'tabungan') tipe = 'Tabungan';
+
+  // Buka Form Manual
+  bukaModalTransaksi(tipe);
+
+  // Isi Form Manual dengan data dari suara
+  document.getElementById('inputNominal').value = dataToEdit.nominal ? Number(dataToEdit.nominal).toLocaleString('id-ID') : '';
+  document.getElementById('inputKeterangan').value = dataToEdit.keterangan || '';
+  if (dataToEdit.tanggal) document.getElementById('inputTanggal').value = dataToEdit.tanggal;
+
+  // Set Kategori
+  if (dataToEdit.kategori) {
+    let sel = document.getElementById('inputKategori');
+    for(let i=0; i<sel.options.length; i++) {
+      if (sel.options[i].value.toLowerCase().includes(dataToEdit.kategori.toLowerCase())) {
+        sel.selectedIndex = i; 
+        break;
+      }
+    }
+  }
+
+  // Bersihkan state voice agar tidak dobel
+  parsedKasData = [];
+  kasWizard = { step: 'IDLE', data: {} };
 }
 
 function eksekusiKonfirmasiKas() {
@@ -1624,7 +1795,7 @@ function eksekusiKonfirmasiKas() {
     if (!data.id) {
       state.listKas.push({
         id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-        tipe: data.intent === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran',
+        tipe: data.intent === 'pemasukan' ? 'Pemasukan' : data.intent === 'tabungan' ? 'Tabungan' : 'Pengeluaran',
         nominal: data.nominal,
         tanggal: data.tanggal || getTodayLocalYMD(),
         jam: jam,
@@ -1641,6 +1812,7 @@ function eksekusiKonfirmasiKas() {
   
   parsedKasData = [];
   document.getElementById('btnKonfirmasiKas').classList.add('hidden');
+  document.getElementById('btnEditKas').classList.add('hidden'); // Sembunyikan tombol edit setelah disimpan
   tambahChatKas('system', '✅ Berhasil disimpan ke Buku Kas!');
   renderSemua();
   
@@ -1720,6 +1892,7 @@ function parseTeksKasLokal(teks) {
 
     let intent = '';
     if (/masuk|gaji|bonus|dapat|terima|jual/i.test(segT)) intent = 'pemasukan';
+    else if (/nabung|tabung|saving/i.test(segT)) intent = 'tabungan';
     else if (/keluar|beli|bayar|jajan|bensin|makan|tagihan|listrik/i.test(segT)) intent = 'pengeluaran';
 
     let kategori = 'Lainnya';
@@ -1735,9 +1908,9 @@ function parseTeksKasLokal(teks) {
                   .trim();
 
     if (keterangan) keterangan = keterangan.charAt(0).toUpperCase() + keterangan.slice(1);
-    if (!intent) intent = 'pengeluaran';
-
-    if (nominalDitemukan) {
+    
+    // Jangan paksa jadi pengeluaran, biarkan kosong agar bot bisa tanya
+    if (nominalDitemukan || intent || keterangan) {
       hasil.push({ intent, nominal, keterangan, kategori, tanggal });
     }
   });
