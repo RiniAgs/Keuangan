@@ -60,8 +60,12 @@
       <input type="hidden" id="syncUrlInput">
       <!-- URL sudah di-hardcode di script, tidak perlu input manual -->
       <input type="hidden" id="syncUrlInput">
-      <div class="bg-blue-50 border border-blue-100 rounded-xl p-2.5 mb-1 text-[11px] text-blue-800">
-        🔒 URL Web App sudah tersambung otomatis. Cukup masukkan Token Anda.
+      <div class="bg-blue-50 border border-blue-100 rounded-xl p-2.5 mb-3 text-[11px] text-blue-800">
+        🔒 URL Web App sudah tersambung otomatis. Cukup masukkan Token Anda di bawah.
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">API Token</label>
+        <input type="password" id="syncTokenInput" placeholder="KAS_TOKEN_2026" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none">
       </div>
     </div>
     <div class="flex justify-end gap-2 mt-4">
@@ -489,7 +493,6 @@ function handleSyncButton() {
   else bukaModalSync();
 }
 function simpanTokenSync() {
-  // Langsung pakai URL hardcode, abaikan elemen HTML
   const url = DEFAULT_WEBAPP_URL.trim();
   const token = document.getElementById('syncTokenInput').value.trim();
   if (!url || token.length < 3) { showToast('Token wajib diisi.', 'error'); return; }
