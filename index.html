@@ -623,7 +623,7 @@ const LOCAL_RESET_KEY = 'BUKU_KAS_LOCAL_RESET_AT';
 const DEFAULT_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbzrLvV2xsCSxlBY1C1CLWDwvXSgPLa-J_B1yJDhgXuXrEWZGiUZPjE1q4JiR6jJfMSutw/exec';
 
 // ===== STATE =====
-let state = { listKas: [] };
+let state = { listKas: [], tagihanList: [] };
 let syncConfig = { webAppUrl: '', apiToken: '' };
 let syncQueue = [];
 let pendingDeletedIds = { listKas: [] };
@@ -1128,13 +1128,16 @@ function renderSaldo() {
     else k += Number(item.nominal) || 0;
   });
   
-  document.getElementById('txtMasukBulanIni').textContent = formatRupiah(m);
-  document.getElementById('txtKeluarBulanIni').textContent = formatRupiah(k + tab); // Keluar + Tabungan dianggap uang pergi
-  document.getElementById('txtMasukBulanIni').textContent = formatRupiah(m);
-  document.getElementById('txtKeluarBulanIni').textContent = formatRupiah(k);
+  // Perbaikan: Tampilkan Total Saldo dengan benar
+  document.getElementById('txtSaldo').textContent = formatRupiah(m - k - tab);
   
-  renderAnggaran(k, rentang);
+  // Perbaikan: Hapus baris yang dobel
+  document.getElementById('txtMasukBulanIni').textContent = formatRupiah(m);
+  document.getElementById('txtKeluarBulanIni').textContent = formatRupiah(k + tab); 
+  
+  renderAnggaran(k + tab, rentang);
 }
+
 function renderTransaksiTerakhir() {
   const c = document.getElementById('listTransaksiTerakhir');
   const rentang = getRentangPeriodeKas();
