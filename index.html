@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  
+  <!-- Tambahan untuk PWA (Home Screen) -->
+  <meta name="theme-color" content="#F97316">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Buku Kas">
+  <link id="pwaManifestLink" rel="manifest">
   <meta name="theme-color" content="#F97316">
   <title>Buku Kas Keluarga</title>
   <script src="https://cdn.tailwindcss.com"></script>
@@ -1685,6 +1693,15 @@ window.onload = function () {
 };
 window.addEventListener('online', function () { updateStatusSyncUI(); if (syncConfig.webAppUrl) sinkronAwal(); });
 window.addEventListener('offline', function () { updateStatusSyncUI(); });
+
+// Registrasi Service Worker untuk PWA (Bisa dibuka Offline & Layar Penuh)
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').then(() => {
+    console.log('✅ Service Worker: Aktif (Siap Offline)');
+  }).catch(err => {
+    console.log('❌ Service Worker Gagal:', err);
+  });
+}
 
 </script>
 </body>
