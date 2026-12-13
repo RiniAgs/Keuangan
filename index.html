@@ -145,6 +145,37 @@
 </header>
 
 <main class="px-5 max-w-lg mx-auto">
+  
+  <!-- Filter Periode (Baru) -->
+  <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm mb-4">
+    <div class="flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <label class="text-xs font-bold text-slate-600">Periode Rekap</label>
+        <select id="filterPeriodeKas" onchange="setPeriodeKas(this.value)" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 outline-none w-40">
+          <option value="harian">📅 Harian</option>
+          <option value="mingguan">📆 Mingguan</option>
+          <option value="bulanan" selected>🗓️ Bulanan</option>
+          <option value="rentang">🎯 Pilih Sendiri</option>
+          <option value="semua">📊 Semua Waktu</option>
+        </select>
+      </div>
+      <div id="wrapTanggalAcuanKas" class="flex items-center justify-between border-t border-slate-100 pt-3">
+        <span class="text-[11px] font-bold text-slate-600">Tgl Acuan:</span>
+        <div class="flex items-center gap-2">
+          <span id="labelRentangPeriodeKas" class="text-[10px] font-semibold text-orange-700 bg-orange-50 px-2 py-1 rounded-lg border border-orange-100">Bulan Ini</span>
+          <input type="date" id="tanggalAcuanKas" onchange="onUbahTanggalAcuanKas()" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 outline-none focus:border-orange-500">
+        </div>
+      </div>
+      <div id="wrapRentangTanggalKas" class="hidden flex items-center justify-between border-t border-slate-100 pt-3">
+        <span class="text-[11px] font-bold text-slate-600">Dari - Sampai:</span>
+        <div class="flex gap-1">
+            <input type="date" id="tglDariInputKas" onchange="onUbahRentangTanggalKas()" class="px-2 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-700 outline-none focus:border-orange-500">
+            <span class="text-xs text-slate-400">-</span>
+            <input type="date" id="tglSampaiInputKas" onchange="onUbahRentangTanggalKas()" class="px-2 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-700 outline-none focus:border-orange-500">
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- BERANDA -->
   <section id="page-beranda" class="page-section active">
@@ -162,14 +193,14 @@
       <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
         <div class="flex items-center gap-2 mb-1">
           <div class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xs">⬇️</div>
-          <span class="text-[10px] font-bold text-slate-500 uppercase">Masuk Bulan Ini</span>
+          <span id="labelPeriodeMasuk" class="text-[10px] font-bold text-slate-500 uppercase">Masuk Bulan Ini</span>
         </div>
         <p class="text-sm font-extrabold text-emerald-600" id="txtMasukBulanIni">Rp 0</p>
       </div>
       <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
         <div class="flex items-center gap-2 mb-1">
           <div class="w-6 h-6 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-xs">⬆️</div>
-          <span class="text-[10px] font-bold text-slate-500 uppercase">Keluar Bulan Ini</span>
+          <span id="labelPeriodeKeluar" class="text-[10px] font-bold text-slate-500 uppercase">Keluar Bulan Ini</span>
         </div>
         <p class="text-sm font-extrabold text-rose-600" id="txtKeluarBulanIni">Rp 0</p>
       </div>
@@ -415,6 +446,11 @@ let editingId = null;
 let chartPieInstance = null;
 let chartBarInstance = null;
 let currentBudget = 0;
+let periodeKas = 'bulanan';
+
+function toYMD(dt) {
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
 
 // ===== UTIL =====
 function getTodayLocalYMD() {
@@ -837,28 +873,36 @@ function renderSemua() {
   renderStatistik();
 }
 function renderSaldo() {
-  let m = 0, k = 0, mb = 0, kb = 0;
-  const now = new Date();
+  const rentang = getRentangPeriodeKas();
+  
+  // Update Label
+  const elLaporan = document.getElementById('labelRentangPeriodeKas');
+  if (elLaporan) elLaporan.textContent = rentang.label;
+  
+  const lblMasuk = document.getElementById('labelPeriodeMasuk');
+  const lblKeluar = document.getElementById('labelPeriodeKeluar');
+  if (lblMasuk) lblMasuk.textContent = 'Masuk (' + (periodeKas === 'semua' ? 'Semua' : rentang.label) + ')';
+  if (lblKeluar) lblKeluar.textContent = 'Keluar (' + (periodeKas === 'semua' ? 'Semua' : rentang.label) + ')';
+
+  let m = 0, k = 0;
   state.listKas.forEach(item => {
     if (currentProfile !== 'Semua' && item.pemilik !== currentProfile) return;
+    if (!inPeriodeKas(item.tanggal, rentang)) return;
+
     if (item.tipe === 'Pemasukan') m += Number(item.nominal) || 0;
     else k += Number(item.nominal) || 0;
-    const d = new Date(item.tanggal);
-    if (d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) {
-      if (item.tipe === 'Pemasukan') mb += Number(item.nominal) || 0;
-      else kb += Number(item.nominal) || 0;
-    }
   });
-  document.getElementById('txtSaldo').textContent = formatRupiah(m - k);
-  document.getElementById('txtMasukBulanIni').textContent = formatRupiah(mb);
-  document.getElementById('txtKeluarBulanIni').textContent = formatRupiah(kb);
   
-  // Panggil render anggaran
-  renderAnggaran(kb);
+  document.getElementById('txtSaldo').textContent = formatRupiah(m - k);
+  document.getElementById('txtMasukBulanIni').textContent = formatRupiah(m);
+  document.getElementById('txtKeluarBulanIni').textContent = formatRupiah(k);
+  
+  renderAnggaran(k, rentang);
 }
 function renderTransaksiTerakhir() {
   const c = document.getElementById('listTransaksiTerakhir');
-  const f = state.listKas.filter(i => currentProfile === 'Semua' || i.pemilik === currentProfile);
+  const rentang = getRentangPeriodeKas();
+  const f = state.listKas.filter(i => (currentProfile === 'Semua' || i.pemilik === currentProfile) && inPeriodeKas(i.tanggal, rentang));
   f.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
   const top = f.slice(0, 5);
   if (top.length === 0) { c.innerHTML = '<div class="text-center text-xs text-slate-400 py-4">Belum ada transaksi.</div>'; return; }
@@ -876,8 +920,10 @@ function renderTransaksiTerakhir() {
 function renderRiwayat() {
   const c = document.getElementById('listRiwayat');
   const kw = (document.getElementById('cariRiwayat')?.value || '').toLowerCase();
+  const rentang = getRentangPeriodeKas();
   const f = state.listKas.filter(item => {
     if (currentProfile !== 'Semua' && item.pemilik !== currentProfile) return false;
+    if (!inPeriodeKas(item.tanggal, rentang)) return false;
     if (kw && !item.keterangan.toLowerCase().includes(kw) && !(item.kategori || '').toLowerCase().includes(kw)) return false;
     return true;
   });
@@ -904,7 +950,7 @@ function bukaModalTransaksi(tipe) {
   document.getElementById('btnSimpanTransaksi').textContent = 'Simpan Transaksi';
   document.getElementById('inputNominal').value = '';
   document.getElementById('inputKeterangan').value = '';
-  document.getElementById('inputTanggal').value = getTodayLocalYMD();
+  document.getElementById('inputTanggal').value = document.getElementById('tanggalAcuanKas').value || getTodayLocalYMD();
   setTipe(tipe);
   const wp = document.getElementById('wrapPemilik');
   if (currentProfile === 'Semua') { wp.classList.remove('hidden'); document.getElementById('inputPemilik').value = 'Bersama'; }
@@ -996,8 +1042,9 @@ function konfirmasiKosongkanSemua() {
 
 // ===== STATISTIK & CHART =====
 function renderStatistik() {
-  // 1. Filter data berdasarkan profil
-  const filtered = state.listKas.filter(item => currentProfile === 'Semua' || item.pemilik === currentProfile);
+  const rentang = getRentangPeriodeKas();
+  // 1. Filter data berdasarkan profil & periode
+  const filtered = state.listKas.filter(item => (currentProfile === 'Semua' || item.pemilik === currentProfile) && inPeriodeKas(item.tanggal, rentang));
 
   // 2. Olah Data Pie Chart (Pengeluaran per Kategori)
   const pengeluaran = filtered.filter(i => i.tipe === 'Pengeluaran');
@@ -1102,6 +1149,86 @@ function renderStatistik() {
   });
 }
 
+// ===== FILTER PERIODE =====
+function setPeriodeKas(val) {
+  periodeKas = val;
+  const wrapAcuan = document.getElementById('wrapTanggalAcuanKas');
+  const wrapRentang = document.getElementById('wrapRentangTanggalKas');
+  
+  if (val === 'rentang') {
+    wrapAcuan.classList.add('hidden');
+    wrapRentang.classList.remove('hidden');
+    wrapRentang.classList.add('flex');
+  } else {
+    wrapAcuan.classList.remove('hidden');
+    wrapRentang.classList.add('hidden');
+    wrapRentang.classList.remove('flex');
+  }
+  renderSemua();
+}
+
+function onUbahTanggalAcuanKas() {
+  const tgl = document.getElementById('tanggalAcuanKas').value;
+  if (tgl) {
+    document.getElementById('tglDariInputKas').value = tgl;
+    document.getElementById('tglSampaiInputKas').value = tgl;
+  }
+  renderSemua();
+}
+
+function onUbahRentangTanggalKas() {
+  const dari = document.getElementById('tglDariInputKas').value;
+  const sampai = document.getElementById('tglSampaiInputKas').value;
+  if (dari && sampai && dari > sampai) {
+    document.getElementById('tglSampaiInputKas').value = dari;
+  }
+  renderSemua();
+}
+
+function getRentangPeriodeKas() {
+  const acuanEl = document.getElementById('tanggalAcuanKas');
+  const acuan = (acuanEl && acuanEl.value) ? acuanEl.value : getTodayLocalYMD();
+
+  if (periodeKas === 'semua') return { start: null, end: null, label: 'Semua Waktu' };
+  if (periodeKas === 'harian') return { start: acuan, end: acuan, label: formatTanggal(acuan) };
+  if (periodeKas === 'mingguan') {
+    const [y, m, d] = acuan.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    const day = dt.getDay();
+    const diffSenin = day === 0 ? -6 : 1 - day;
+    const senin = new Date(y, m - 1, d + diffSenin);
+    const minggu = new Date(senin.getFullYear(), senin.getMonth(), senin.getDate() + 6);
+    const sStr = toYMD(senin);
+    const eStr = toYMD(minggu);
+    return { start: sStr, end: eStr, label: `${formatTanggal(sStr)} - ${formatTanggal(eStr)}` };
+  }
+  if (periodeKas === 'bulanan') {
+    const [y, m] = acuan.split('-').map(Number);
+    const lastDay = new Date(y, m, 0).getDate();
+    const sStr = `${y}-${String(m).padStart(2, '0')}-01`;
+    const eStr = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+    const namaBulan = new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+    return { start: sStr, end: eStr, label: namaBulan };
+  }
+  if (periodeKas === 'rentang') {
+    const dariEl = document.getElementById('tglDariInputKas');
+    const sampaiEl = document.getElementById('tglSampaiInputKas');
+    let dari = (dariEl && dariEl.value) ? dariEl.value : acuan;
+    let sampai = (sampaiEl && sampaiEl.value) ? sampaiEl.value : dari;
+    if (dari > sampai) { const tmp = dari; dari = sampai; sampai = tmp; }
+    const label = (dari === sampai) ? formatTanggal(dari) : `${formatTanggal(dari)} s/d ${formatTanggal(sampai)}`;
+    return { start: dari, end: sampai, label };
+  }
+  return { start: null, end: null, label: 'Semua Waktu' };
+}
+
+function inPeriodeKas(tglStr, rentang) {
+  if (!rentang.start && !rentang.end) return true;
+  if (rentang.start && tglStr < rentang.start) return false;
+  if (rentang.end && tglStr > rentang.end) return false;
+  return true;
+}
+
 // ===== ANGGARAN / BUDGETING =====
 function simpanAnggaran() {
   const val = document.getElementById('inputAnggaran').value.replace(/\D/g, '');
@@ -1111,13 +1238,16 @@ function simpanAnggaran() {
   showToast('Anggaran berhasil disimpan.');
 }
 
-function renderAnggaran(keluarBulanIni) {
+function renderAnggaran(totalPengeluaran, rentang) {
   const txtTotal = document.getElementById('txtTotalAnggaran');
   const txtSisa = document.getElementById('txtSisaAnggaran');
   const bar = document.getElementById('barAnggaran');
   const badge = document.getElementById('badgeAnggaran');
+  const titleEl = document.querySelector('#cardAnggaran h3');
 
   if (!txtTotal) return;
+  
+  if (titleEl) titleEl.textContent = 'Anggaran (' + (periodeKas === 'semua' ? 'Semua' : rentang.label) + ')';
 
   if (currentBudget <= 0) {
     txtTotal.textContent = 'Belum diatur';
@@ -1130,7 +1260,7 @@ function renderAnggaran(keluarBulanIni) {
   }
 
   txtTotal.textContent = formatRupiah(currentBudget);
-  let sisa = currentBudget - keluarBulanIni;
+  let sisa = currentBudget - totalPengeluaran;
   
   // Jika minus, tampilkan tanda minus
   if (sisa < 0) {
@@ -1141,7 +1271,7 @@ function renderAnggaran(keluarBulanIni) {
     txtSisa.className = 'text-sm font-extrabold text-slate-800';
   }
 
-  let persen = (keluarBulanIni / currentBudget) * 100;
+  let persen = (totalPengeluaran / currentBudget) * 100;
   let visualPersen = persen > 100 ? 100 : persen;
   bar.style.width = visualPersen + '%';
 
@@ -1368,7 +1498,11 @@ window.onload = function () {
   const inputAnggaran = document.getElementById('inputAnggaran');
   if (inputAnggaran) inputAnggaran.value = currentBudget > 0 ? currentBudget.toLocaleString('id-ID') : '';
 
-  document.getElementById('inputTanggal').value = getTodayLocalYMD();
+  const today = getTodayLocalYMD();
+  document.getElementById('tanggalAcuanKas').value = today;
+  document.getElementById('tglDariInputKas').value = today;
+  document.getElementById('tglSampaiInputKas').value = today;
+  document.getElementById('inputTanggal').value = today;
   renderSemua();
   sinkronAwal();
   mulaiAutoSyncBerkala();
