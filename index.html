@@ -304,6 +304,41 @@
   <!-- TAGIHAN -->
   <section id="page-tagihan" class="page-section relative">
     <button onclick="bukaModalTagihan()" class="w-full py-3.5 rounded-2xl bg-orange-500 text-white text-sm font-extrabold shadow-sm mb-4">➕ Tambah Tagihan / Hutang</button>
+    
+    <!-- Panel Filter Tagihan -->
+    <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm mb-4 flex flex-col gap-3">
+      <div class="flex gap-2">
+        <div class="flex-1">
+          <label class="block text-[10px] font-bold text-slate-500 mb-1">Tipe</label>
+          <select id="filterTipeTagihan" onchange="renderTagihan()" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700 outline-none">
+            <option value="semua">Semua</option>
+            <option value="Hutang">Hutang</option>
+            <option value="Piutang">Piutang</option>
+          </select>
+        </div>
+        <div class="flex-[2]">
+          <label class="block text-[10px] font-bold text-slate-500 mb-1">Nama Tagihan / Orang</label>
+          <select id="filterNamaTagihan" onchange="renderTagihan()" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700 outline-none truncate">
+            <option value="semua">Semua Nama</option>
+          </select>
+        </div>
+      </div>
+      
+      <div class="flex items-center gap-2 border-t border-slate-100 pt-3">
+        <div class="flex-1">
+          <label class="block text-[10px] font-bold text-slate-500 mb-1">Filter Tanggal:</label>
+          <select id="filterJenisTanggal" onchange="renderTagihan()" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[10px] font-bold outline-none">
+            <option value="jatuhTempo">Jatuh Tempo</option>
+            <option value="tanggal">Tgl Dicatat</option>
+          </select>
+        </div>
+        <div class="flex-[2] flex gap-1">
+          <input type="date" id="filterTglMulai" onchange="renderTagihan()" class="w-full px-1 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[10px] font-bold outline-none">
+          <input type="date" id="filterTglAkhir" onchange="renderTagihan()" class="w-full px-1 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[10px] font-bold outline-none">
+        </div>
+      </div>
+    </div>
+
     <div id="listTagihan" class="space-y-3"></div>
   </section>
 
@@ -2365,15 +2400,57 @@ function renderTagihan() {
   const c = document.getElementById('listTagihan');
   if (!c) return;
   
-  if (!state.tagihanList || state.tagihanList.length === 0) {
-    c.innerHTML = '<div class="text-center text-xs text-slate-400 py-6">Belum ada tagihan atau hutang.</div>';
+  if (!state.tagihanList) state.tagihanList = [];
+  
+  // 1. ISI DROPDOWN NAMA OTOMATIS
+  const selNama = document.getElementById('filterNamaTagihan');
+  if (selNama) {
+    const currentVal = selNama.value;
+    let namaSet = new Set();
+    state.tagihanList.forEach(t => { if (t.nama) namaSet.add(t.nama); });
+    
+    let html = '<option value="semua">Semua Nama</option>';
+    Array.from(namaSet).sort().forEach(n => {
+      html += `<option value="${esc(n)}">${esc(n)}</option>`;
+    });
+    selNama.innerHTML = html;
+    
+    // Kembalikan pilihan user jika masih ada
+    if (Array.from(namaSet).includes(currentVal) || currentVal === 'semua') {
+      selNama.value = currentVal;
+    } else {
+      selNama.value = 'semua';
+    }
+  }
+
+  // 2. AMBIL NILAI FILTER
+  const fTipe = document.getElementById('filterTipeTagihan')?.value || 'semua';
+  const fNama = document.getElementById('filterNamaTagihan')?.value || 'semua';
+  const fJenisTgl = document.getElementById('filterJenisTanggal')?.value || 'jatuhTempo';
+  const fMulai = document.getElementById('filterTglMulai')?.value || '';
+  const fAkhir = document.getElementById('filterTglAkhir')?.value || '';
+
+  // 3. FILTER DATA
+  let filtered = state.tagihanList.filter(item => {
+    if (fTipe !== 'semua' && item.tipe !== fTipe) return false;
+    if (fNama !== 'semua' && item.nama !== fNama) return false;
+    
+    const tglTarget = fJenisTgl === 'jatuhTempo' ? item.jatuhTempo : item.tanggal;
+    if (fMulai && tglTarget < fMulai) return false;
+    if (fAkhir && tglTarget > fAkhir) return false;
+
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    c.innerHTML = '<div class="text-center text-xs text-slate-400 py-6">Tidak ada tagihan yang cocok dengan filter.</div>';
     return;
   }
   
-  // Urutkan: Belum Lunas duluan, lalu berdasarkan jatuh tempo terdekat
-  const sorted = [...state.tagihanList].sort((a, b) => {
+  // 4. URUTKAN & RENDER
+  const sorted = [...filtered].sort((a, b) => {
     if (a.status !== b.status) return a.status === 'Belum Lunas' ? -1 : 1;
-    return a.jatuhTempo.localeCompare(b.jatuhTempo);
+    return (a.jatuhTempo || '').localeCompare(b.jatuhTempo || '');
   });
 
   const today = getTodayLocalYMD();
@@ -2381,7 +2458,7 @@ function renderTagihan() {
   c.innerHTML = sorted.map(item => {
     const isHutang = item.tipe === 'Hutang';
     const isLunas = item.status === 'Lunas';
-    const lewatTempo = item.jatuhTempo < today && !isLunas;
+    const lewatTempo = item.jatuhTempo && item.jatuhTempo < today && !isLunas;
     
     let colorClass = isHutang ? 'text-rose-600' : 'text-emerald-600';
     let bgClass = isHutang ? 'bg-rose-100' : 'bg-emerald-100';
@@ -2419,6 +2496,9 @@ function renderTagihan() {
       </div>
     `;
   }).join('');
+  
+  // Panggil update notifikasi
+  if (typeof updateNotifTagihan === 'function') updateNotifTagihan();
 }
 
 // ===== INIT =====
