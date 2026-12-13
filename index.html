@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#F97316">
   <title>Buku Kas Keluarga</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     body { font-family: 'Inter', sans-serif; background-color: #FDF6F0; -webkit-tap-highlight-color: transparent; }
@@ -191,6 +192,29 @@
     <div id="listRiwayat" class="space-y-3"></div>
   </section>
 
+  <!-- STATISTIK -->
+  <section id="page-statistik" class="page-section">
+    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-4">
+      <h3 class="text-sm font-extrabold text-slate-800 mb-4">Proporsi Pengeluaran</h3>
+      <div class="relative w-full h-64 flex justify-center">
+        <canvas id="chartPie"></canvas>
+        <div id="emptyPie" class="absolute inset-0 flex items-center justify-center text-xs text-slate-400 hidden">Belum ada data pengeluaran.</div>
+      </div>
+    </div>
+
+    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-4">
+      <h3 class="text-sm font-extrabold text-slate-800 mb-4">6 Bulan Terakhir</h3>
+      <div class="relative w-full h-64">
+        <canvas id="chartBar"></canvas>
+      </div>
+    </div>
+
+    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-4">
+      <h3 class="text-sm font-extrabold text-slate-800 mb-4">Top 5 Kategori Pengeluaran</h3>
+      <div id="listTopKategori" class="space-y-3"></div>
+    </div>
+  </section>
+
   <!-- PENGATURAN -->
   <section id="page-pengaturan" class="page-section">
     <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
@@ -228,8 +252,13 @@
 
 <nav class="bottom-nav max-w-lg mx-auto">
   <a class="nav-item active" onclick="bukaHalaman('beranda')" id="navBtn_beranda"><span class="nav-icon">🏠</span><span>Beranda</span></a>
-  <a class="nav-item" onclick="bukaHalaman('riwayat')" id="navBtn_riwayat"><span class="nav-icon">🧾</span><span>Riwayat</span></a>
-  <a class="nav-item" onclick="bukaHalaman('pengaturan')" id="navBtn_pengaturan"><span class="nav-icon">⚙️</span><span>Atur</span></a>
+    <a class="nav-item" onclick="bukaHalaman('riwayat')" id="navBtn_riwayat">
+      <span class="nav-icon">🧾</span><span>Riwayat</span>
+    </a>
+    <a class="nav-item" onclick="bukaHalaman('statistik')" id="navBtn_statistik">
+      <span class="nav-icon">📊</span><span>Statistik</span>
+    </a>
+    <a class="nav-item" onclick="bukaHalaman('pengaturan')" id="navBtn_pengaturan"><span class="nav-icon">⚙️</span><span>Atur</span></a>
 </nav>
 
 <!-- Modal Transaksi -->
@@ -309,6 +338,8 @@ let currentProfile = 'Semua';
 let pendingConfirmFn = null;
 let toastTimer = null;
 let editingId = null;
+let chartPieInstance = null;
+let chartBarInstance = null;
 
 // ===== UTIL =====
 function getTodayLocalYMD() {
@@ -721,6 +752,7 @@ function gantiProfil(p) {
 // ===== RENDER =====
 function renderSemua() {
   renderSaldo(); renderTransaksiTerakhir(); renderRiwayat(); updateStatusSyncUI();
+  renderStatistik();
 }
 function renderSaldo() {
   let m = 0, k = 0, mb = 0, kb = 0;
@@ -874,6 +906,114 @@ function konfirmasiKosongkanSemua() {
     updateStatusSyncUI(); renderSemua();
     showToast('Data lokal dikosongkan. Menarik dari Sheet...');
     tarikDataDariSheet(false);
+  });
+}
+
+// ===== STATISTIK & CHART =====
+function renderStatistik() {
+  // 1. Filter data berdasarkan profil
+  const filtered = state.listKas.filter(item => currentProfile === 'Semua' || item.pemilik === currentProfile);
+
+  // 2. Olah Data Pie Chart (Pengeluaran per Kategori)
+  const pengeluaran = filtered.filter(i => i.tipe === 'Pengeluaran');
+  const kategoriMap = {};
+  pengeluaran.forEach(i => {
+    kategoriMap[i.kategori] = (kategoriMap[i.kategori] || 0) + Number(i.nominal);
+  });
+  
+  const sortedKategori = Object.entries(kategoriMap).sort((a, b) => b[1] - a[1]);
+  const pieLabels = sortedKategori.map(k => k[0]);
+  const pieData = sortedKategori.map(k => k[1]);
+
+  // Top 5 List
+  const top5Container = document.getElementById('listTopKategori');
+  if (sortedKategori.length === 0) {
+    top5Container.innerHTML = '<div class="text-xs text-slate-400 py-2">Belum ada data.</div>';
+  } else {
+    top5Container.innerHTML = sortedKategori.slice(0, 5).map((k, idx) => `
+      <div class="flex justify-between items-center text-xs border-b border-slate-50 pb-2">
+        <div class="flex items-center gap-2">
+          <span class="w-5 h-5 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center font-bold text-[10px]">${idx + 1}</span>
+          <span class="font-bold text-slate-700">${esc(k[0])}</span>
+        </div>
+        <span class="font-extrabold text-rose-600">${formatRupiah(k[1])}</span>
+      </div>
+    `).join('');
+  }
+
+  // Render Pie Chart
+  const pieCanvas = document.getElementById('chartPie');
+  const emptyPie = document.getElementById('emptyPie');
+  if (pieData.length === 0) {
+    pieCanvas.classList.add('hidden');
+    emptyPie.classList.remove('hidden');
+  } else {
+    pieCanvas.classList.remove('hidden');
+    emptyPie.classList.add('hidden');
+    
+    if (chartPieInstance) chartPieInstance.destroy();
+    chartPieInstance = new Chart(pieCanvas, {
+      type: 'doughnut',
+      data: {
+        labels: pieLabels,
+        datasets: [{
+          data: pieData,
+          backgroundColor: ['#F97316', '#FB923C', '#FDBA74', '#FED7AA', '#FFEDD5', '#EA580C', '#C2410C'],
+          borderWidth: 0
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { position: 'bottom', labels: { font: { family: 'Inter', size: 10 } } } }
+      }
+    });
+  }
+
+  // 3. Olah Data Bar Chart (6 Bulan Terakhir)
+  const barLabels = [];
+  const barMasuk = [];
+  const barKeluar = [];
+  const now = new Date();
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
+
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const m = d.getMonth();
+    const y = d.getFullYear();
+    barLabels.push(`${monthNames[m]} ${y.toString().slice(-2)}`);
+
+    let masuk = 0, keluar = 0;
+    filtered.forEach(item => {
+      const itemDate = new Date(item.tanggal);
+      if (itemDate.getMonth() === m && itemDate.getFullYear() === y) {
+        if (item.tipe === 'Pemasukan') masuk += Number(item.nominal);
+        else keluar += Number(item.nominal);
+      }
+    });
+    barMasuk.push(masuk);
+    barKeluar.push(keluar);
+  }
+
+  // Render Bar Chart
+  const barCanvas = document.getElementById('chartBar');
+  if (chartBarInstance) chartBarInstance.destroy();
+  chartBarInstance = new Chart(barCanvas, {
+    type: 'bar',
+    data: {
+      labels: barLabels,
+      datasets: [
+        { label: 'Masuk', data: barMasuk, backgroundColor: '#10B981', borderRadius: 4 },
+        { label: 'Keluar', data: barKeluar, backgroundColor: '#F43F5E', borderRadius: 4 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { font: { family: 'Inter', size: 10 } } } },
+      scales: {
+        y: { beginAtZero: true, ticks: { callback: function(value) { return value >= 1000000 ? (value/1000000)+'jt' : (value >= 1000 ? (value/1000)+'rb' : value); } } },
+        x: { grid: { display: false } }
+      }
+    }
   });
 }
 
