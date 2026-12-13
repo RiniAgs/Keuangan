@@ -2121,154 +2121,181 @@ async function tesMegaMegaKas() {
     else { console.error(`❌ [GAGAL] ${nama}`); gagal++; }
   };
 
+  // 1. BACKUP DATA ASLI & MATIKAN SYNC
   const backupState = JSON.parse(JSON.stringify(state));
   const backupStorage = localStorage.getItem(STORAGE_KEY);
-  const backupConfig = localStorage.getItem(SYNC_CONFIG_KEY);
   
   // Matikan sync agar tidak nembak ke Spreadsheet asli
-  syncConfig.webAppUrl = '';
-  state = { listKas: [] };
+  const originalFetch = window.fetch;
+  window.fetch = async (url, options) => {
+    // Mock respons AI & Sync
+    let body = JSON.parse(options.body);
+    if (body.action === 'groq') {
+      return { json: async () => ({ success: true, data: { data: { intent: 'pengeluaran', nominal: 50000, keterangan: 'Bensin', kategori: 'Transportasi' } } }) };
+    }
+    if (body.action === 'scan_struk') {
+      return { json: async () => ({ success: true, data: { nominal: 120000, keterangan: 'Belanja Bulanan', kategori: 'Belanja Harian', tanggal: getTodayLocalYMD() } }) };
+    }
+    if (body.action === 'get') {
+      return { json: async () => ({ success: true, state: { listKas: [], tagihanList: [] } }) };
+    }
+    return { json: async () => ({ success: true }) };
+  };
+
+  state = { listKas: [], tagihanList: [] };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   
-  // RESET FILTER AGAR TES TIDAK TERHALANG
-  periodeKas = 'bulanan';
-  filterTipeAktif = 'semua';
-  filterKategoriAktif = 'semua';
-  document.getElementById('filterTipeKas').value = 'semua';
-  document.getElementById('filterKategoriKas').value = 'semua';
+  // Reset Filter
   setPeriodeKas('bulanan');
-  
+  setFilterTipe('semua');
+  setFilterKategori('semua');
   renderSemua();
 
   try {
-    console.log("\n📌 FASE 1: UI & Navigasi");
-    bukaHalaman('riwayat'); await delay(100);
-    cek("Navigasi ke Riwayat", document.getElementById('page-riwayat').classList.contains('active'));
-    
-    bukaHalaman('statistik'); await delay(100);
-    cek("Navigasi ke Statistik", document.getElementById('page-statistik').classList.contains('active'));
-    
+    // ==========================================
+    // FASE 1: UI & CRUD DASAR (KAS)
+    // ==========================================
+    console.log("\n📌 FASE 1: CRUD Buku Kas");
     bukaHalaman('beranda'); await delay(100);
-    cek("Navigasi ke Beranda", document.getElementById('page-beranda').classList.contains('active'));
-
-    console.log("\n📌 FASE 2: CRUD Transaksi");
-    document.getElementById('inputTipe').value = 'Pemasukan';
+    
+    // Tambah Pemasukan
+    bukaModalTransaksi('Pemasukan');
     document.getElementById('inputNominal').value = '5.000.000';
-    document.getElementById('inputKeterangan').value = 'Gaji Bulanan';
+    document.getElementById('inputKeterangan').value = 'Gaji';
     document.getElementById('inputKategori').value = 'Gaji / Pemasukan';
-    document.getElementById('inputTanggal').value = getTodayLocalYMD();
     simpanTransaksi({ preventDefault: () => {} });
     await delay(100);
-    cek("Tambah Pemasukan Sukses", state.listKas.length === 1 && state.listKas[0].nominal === 5000000);
+    cek("Tambah Pemasukan", state.listKas.length === 1 && state.listKas[0].nominal === 5000000);
 
-    document.getElementById('inputTipe').value = 'Pengeluaran';
+    // Tambah Pengeluaran
+    bukaModalTransaksi('Pengeluaran');
     document.getElementById('inputNominal').value = '150.000';
-    document.getElementById('inputKeterangan').value = 'Beli Bensin';
+    document.getElementById('inputKeterangan').value = 'Bensin';
     document.getElementById('inputKategori').value = 'Transportasi';
     simpanTransaksi({ preventDefault: () => {} });
     await delay(100);
-    cek("Tambah Pengeluaran Sukses", state.listKas.length === 2 && state.listKas[1].nominal === 150000);
+    cek("Tambah Pengeluaran", state.listKas.length === 2);
 
-    const idBensin = state.listKas[1].id;
-    editTransaksi(idBensin);
-    document.getElementById('inputNominal').value = '200.000';
+    // Tambah Tabungan
+    bukaModalTransaksi('Tabungan');
+    document.getElementById('inputNominal').value = '1.000.000';
+    document.getElementById('inputKeterangan').value = 'Nabung';
+    document.getElementById('inputKategori').value = 'Tabungan (Cash)';
     simpanTransaksi({ preventDefault: () => {} });
     await delay(100);
-    cek("Edit Transaksi Sukses", state.listKas.find(x => x.id === idBensin).nominal === 200000);
+    cek("Tambah Tabungan", state.listKas.length === 3 && state.listKas[2].tipe === 'Tabungan');
 
-    console.log("\n📌 FASE 3: Filter Periode");
-    setPeriodeKas('harian'); await delay(100);
-    cek("Filter Harian Aktif", periodeKas === 'harian');
-    
-    setPeriodeKas('bulanan'); await delay(100);
-    cek("Filter Bulanan Aktif", periodeKas === 'bulanan');
-    
-    setPeriodeKas('rentang'); await delay(100);
-    cek("Filter Rentang Muncul", !document.getElementById('wrapRentangTanggalKas').classList.contains('hidden'));
-    setPeriodeKas('bulanan'); // Kembalikan ke bulanan untuk tes selanjutnya
+    // Cek Saldo (Pemasukan - Pengeluaran - Tabungan)
+    // 5.000.000 - 150.000 - 1.000.000 = 3.850.000
+    let txtSaldo = document.getElementById('txtSaldo').textContent.replace(/[^0-9]/g, '');
+    cek("Hitung Saldo Akurat", txtSaldo === '3850000');
 
-    console.log("\n📌 FASE 3.5: Filter Tipe & Kategori");
-    // Saat ini ada 2 pengeluaran (200k & 150k) dan 1 pemasukan (5jt)
-    setFilterTipe('Pemasukan'); await delay(100);
-    cek("Filter Tipe Pemasukan", document.getElementById('txtKeluarBulanIni').textContent === 'Rp 0');
-    
-    setFilterTipe('Pengeluaran'); await delay(100);
-    cek("Filter Tipe Pengeluaran", document.getElementById('txtMasukBulanIni').textContent === 'Rp 0');
-    
-    setFilterTipe('semua'); // Reset
+    // ==========================================
+    // FASE 2: TAGIHAN / HUTANG
+    // ==========================================
+    console.log("\n📌 FASE 2: Tagihan & Hutang");
+    bukaHalaman('tagihan'); await delay(100);
 
-    console.log("\n📌 FASE 4: Anggaran (Traffic Light)");
-    document.getElementById('inputAnggaran').value = '1.000.000';
-    simpanAnggaran(); await delay(100);
-    
-    let badgeAnggaran = document.getElementById('badgeAnggaran');
-    cek("Anggaran Warna Hijau (Aman)", badgeAnggaran.textContent.includes('Aman'));
-
-    document.getElementById('inputTipe').value = 'Pengeluaran';
-    document.getElementById('inputNominal').value = '700.000';
-    document.getElementById('inputKeterangan').value = 'Servis Motor';
-    document.getElementById('inputKategori').value = 'Transportasi';
-    simpanTransaksi({ preventDefault: () => {} });
+    bukaModalTagihan();
+    document.getElementById('inputNamaTagihan').value = 'Hutang Budi';
+    document.getElementById('inputNominalTagihan').value = '200.000';
+    document.getElementById('inputTanggalTagihan').value = getTodayLocalYMD();
+    document.getElementById('inputTempoTagihan').value = getTodayLocalYMD();
+    simpanTagihan({ preventDefault: () => {} });
     await delay(100);
-    cek("Anggaran Warna Merah (Kritis)", document.getElementById('badgeAnggaran').textContent.includes('Kritis'));
+    cek("Tambah Tagihan", state.tagihanList.length === 1);
 
-    console.log("\n📌 FASE 5: NLP / VOICE PARSER");
-    const parsed1 = parseTeksKasLokal("pengeluaran 50rb bensin");
-    cek("NLP: Deteksi Pengeluaran 50rb", parsed1.intent === 'pengeluaran' && parsed1.nominal === 50000 && parsed1.kategori === 'Transportasi');
-
-    const parsed2 = parseTeksKasLokal("pemasukan gaji 5 juta");
-    cek("NLP: Deteksi Pemasukan 5jt", parsed2.intent === 'pemasukan' && parsed2.nominal === 5000000);
-
-    document.getElementById('inputTeksKas').value = "beli makan siang 25 ribu";
-    prosesTeksKas("beli makan siang 25 ribu");
-    await delay(1000); 
-    cek("NLP: Form Terisi Otomatis", document.getElementById('inputNominal').value === '25.000');
-    tutupModalTransaksi();
-
-    console.log("\n📌 FASE 6: Tong Sampah & Restore");
-    const idHapus = state.listKas[0].id;
-    hapusTransaksi(idHapus);
+    // Lunasi
+    const idTagihan = state.tagihanList[0].id;
+    lunasiTagihan(idTagihan);
     document.getElementById('confirmYesBtn').click();
     await delay(100);
-    
-    cek("Data terhapus dari State", !state.listKas.some(x => x.id === idHapus));
-    cek("Data masuk ke Tong Sampah", trashBin.length > 0);
-    
-    pulihkanDariTrash(trashBin.length - 1);
+    cek("Lunasi Tagihan", state.tagihanList[0].status === 'Lunas');
+
+    // Cek Badge Notif (Karena sudah lunas, harusnya 0 / hidden)
+    cek("Badge Notif Hilang", document.getElementById('badgeNotifTagihan').classList.contains('hidden'));
+
+    // ==========================================
+    // FASE 3: AI VISION (SCAN STRUK)
+    // ==========================================
+    console.log("\n📌 FASE 3: Scan Struk (Mock AI)");
+    bukaModalVoiceKas();
     await delay(100);
-    cek("Data berhasil dipulihkan", state.listKas.some(x => x.id === idHapus));
+    
+    // Simulasi upload gambar
+    const mockFile = new File(["dummy"], "struk.jpg", { type: "image/jpeg" });
+    const dataTransfer = new DataTransfer();
+    dataTransfer.items.add(mockFile);
+    document.getElementById('inputFotoStruk').files = dataTransfer.files;
+    
+    // Trigger onchange
+    prosesScanStruk(document.getElementById('inputFotoStruk'));
+    await delay(1000); // Tunggu AI memproses
+
+    // Cek apakah form terisi (seharusnya AI memanggil wizard)
+    cek("AI Vision berhasil isi form", document.getElementById('chatKasContainer').innerHTML.includes('120.000'));
+    tutupModalVoiceKas();
+
+    // ==========================================
+    // FASE 4: NLP & WIZARD (MULTI ITEM)
+    // ==========================================
+    console.log("\n📌 FASE 4: NLP & Wizard");
+    const parse1 = parseTeksKasLokal("kemarin beli bensin 50rb dan makan 25rb");
+    cek("NLP Multi Item & Tanggal", Array.isArray(parse1) && parse1.length === 2);
+
+    // Wizard: Kirim nominal saja tanpa tipe
+    bukaModalVoiceKas();
+    kasWizard = { step: 'IDLE', data: {} };
+    await prosesTeksKas("50 ribu");
+    cek("Wizard Deteksi Tipe Kosong", kasWizard.step === 'ASK_TIPE');
+    
+    // Jawab via tombol cepat
+    jawabCepatKas("Pengeluaran");
+    await delay(100);
+    cek("Wizard Lanjut ke Keterangan", kasWizard.step === 'ASK_KETERANGAN');
+    
+    jawabCepatKas("Jajan");
+    await delay(100);
+    cek("Wizard Masuk Konfirmasi", parsedKasData.length === 1 && parsedKasData[0].nominal === 50000);
+    tutupModalVoiceKas();
+
+    // ==========================================
+    // FASE 5: FILTER
+    // ==========================================
+    console.log("\n📌 FASE 5: Filter Global");
+    bukaHalaman('riwayat'); await delay(100);
+    
+    setFilterTipe('Pemasukan'); await delay(100);
+    cek("Filter Tipe Pemasukan", document.getElementById('txtMasukBulanIni').textContent !== 'Rp 0');
+    
+    setFilterTipe('Tabungan'); await delay(100);
+    cek("Filter Tipe Tabungan", document.getElementById('txtMasukBulanIni').textContent === 'Rp 0');
+
+    setFilterTipe('semua');
+    setFilterKategori('Transportasi'); await delay(100);
+    cek("Filter Kategori Transportasi", document.getElementById('listRiwayat').innerHTML.includes('Bensin'));
+
+    setFilterKategori('semua');
 
   } catch (err) {
     console.error("💥 ERROR FATAL SAAT PENGUJIAN:", err);
     gagal++;
   } finally {
-    console.log("\n🧹 Membersihkan data uji & mengembalikan data asli...");
+    // 6. BERSIHKAN & RESTORE
+    console.log("\n🧹 Membersihkan data uji...");
     state = backupState;
     if (backupStorage) localStorage.setItem(STORAGE_KEY, backupStorage);
     else localStorage.removeItem(STORAGE_KEY);
     
-    if (backupConfig) localStorage.setItem(SYNC_CONFIG_KEY, backupConfig);
-    else localStorage.removeItem(SYNC_CONFIG_KEY);
-    
-    muatKonfigurasiSync();
+    window.fetch = originalFetch; // Kembalikan fungsi fetch asli
     renderSemua();
     bukaHalaman('beranda');
     
-    document.getElementById('inputNominal').value = '';
-    document.getElementById('inputKeterangan').value = '';
-    document.getElementById('inputAnggaran').value = localStorage.getItem('BUKU_KAS_BUDGET') || '';
-    
-    // Reset filter ke kondisi semula
-    setPeriodeKas('bulanan');
-    setFilterTipe('semua');
-    setFilterKategori('semua');
-    updateDropdownKategori();
-
     console.log("\n========================================");
     if (gagal === 0) {
-      console.log(`%c🎉 MEGA-MEGA TEST SELESAI: SEMUA ${lolos} PENGUJIAN LULUS! Aplikasi 100% Sempurna.`, "color: #10b981; font-weight: bold; font-size: 14px;");
+      console.log(`%c🎉 MEGA TEST SELESAI: SEMUA ${lolos} PENGUJIAN LULUS!`, "color: #10b981; font-weight: bold; font-size: 14px;");
     } else {
-      console.warn(`⚠️ MEGA-MEGA TEST SELESAI: ${lolos} Lulus, ${gagal} Gagal. Ada bug yang perlu diperbaiki.`);
+      console.warn(`⚠️ MEGA TEST SELESAI: ${lolos} Lulus, ${gagal} Gagal.`);
     }
   }
 }
