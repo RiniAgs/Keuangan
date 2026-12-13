@@ -182,6 +182,25 @@
             <input type="date" id="tglSampaiInputKas" onchange="onUbahRentangTanggalKas()" class="px-2 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-700 outline-none focus:border-orange-500">
         </div>
       </div>
+
+      <!-- FILTER TIPE & KATEGORI -->
+      <div class="border-t border-slate-100 pt-3 grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-500 mb-1">Tipe Transaksi</label>
+          <select id="filterTipeKas" onchange="setFilterTipe(this.value)" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700 outline-none">
+            <option value="semua">Semua Tipe</option>
+            <option value="Pemasukan">Pemasukan</option>
+            <option value="Pengeluaran">Pengeluaran</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-500 mb-1">Kategori</label>
+          <select id="filterKategoriKas" onchange="setFilterKategori(this.value)" class="w-full px-2 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-700 outline-none">
+            <option value="semua">Semua Kategori</option>
+          </select>
+        </div>
+      </div>
+      
     </div>
   </div>
 
@@ -512,6 +531,8 @@ let chartPieInstance = null;
 let chartBarInstance = null;
 let currentBudget = 0;
 let periodeKas = 'bulanan';
+let filterTipeAktif = 'semua';
+let filterKategoriAktif = 'semua';
 let deferredInstallPrompt = null;
 let recognitionKas = null;
 let isListeningKas = false;
@@ -953,6 +974,7 @@ function renderSaldo() {
   state.listKas.forEach(item => {
     if (currentProfile !== 'Semua' && item.pemilik !== currentProfile) return;
     if (!inPeriodeKas(item.tanggal, rentang)) return;
+    if (!inFilterKas(item)) return;
 
     if (item.tipe === 'Pemasukan') m += Number(item.nominal) || 0;
     else k += Number(item.nominal) || 0;
@@ -967,7 +989,7 @@ function renderSaldo() {
 function renderTransaksiTerakhir() {
   const c = document.getElementById('listTransaksiTerakhir');
   const rentang = getRentangPeriodeKas();
-  const f = state.listKas.filter(i => (currentProfile === 'Semua' || i.pemilik === currentProfile) && inPeriodeKas(i.tanggal, rentang));
+  const f = state.listKas.filter(i => (currentProfile === 'Semua' || i.pemilik === currentProfile) && inPeriodeKas(i.tanggal, rentang) && inFilterKas(i));
   f.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
   const top = f.slice(0, 5);
   if (top.length === 0) { c.innerHTML = '<div class="text-center text-xs text-slate-400 py-4">Belum ada transaksi.</div>'; return; }
@@ -1004,6 +1026,7 @@ function renderRiwayat() {
   const f = state.listKas.filter(item => {
     if (currentProfile !== 'Semua' && item.pemilik !== currentProfile) return false;
     if (!inPeriodeKas(item.tanggal, rentang)) return false;
+    if (!inFilterKas(item)) return false;
     if (kw && !item.keterangan.toLowerCase().includes(kw) && !(item.kategori || '').toLowerCase().includes(kw)) return false;
     return true;
   });
@@ -1140,7 +1163,7 @@ function konfirmasiKosongkanSemua() {
 // ===== STATISTIK & CHART =====
 function renderStatistik() {
   const rentang = getRentangPeriodeKas();
-  const filtered = state.listKas.filter(item => (currentProfile === 'Semua' || item.pemilik === currentProfile) && inPeriodeKas(item.tanggal, rentang));
+  const filtered = state.listKas.filter(item => (currentProfile === 'Semua' || item.pemilik === currentProfile) && inPeriodeKas(item.tanggal, rentang) && inFilterKas(item));
 
   const pengeluaran = filtered.filter(i => i.tipe === 'Pengeluaran');
   const kategoriMap = {};
@@ -1238,6 +1261,45 @@ function renderStatistik() {
       }
     }
   });
+}
+
+// ===== FILTER TIPE & KATEGORI =====
+function setFilterTipe(val) {
+  filterTipeAktif = val;
+  renderSemua();
+}
+
+function setFilterKategori(val) {
+  filterKategoriAktif = val;
+  renderSemua();
+}
+
+function updateDropdownKategori() {
+  const sel = document.getElementById('filterKategoriKas');
+  if (!sel) return;
+  
+  const currentVal = sel.value;
+  let cats = new Set();
+  state.listKas.forEach(k => { if (k.kategori) cats.add(k.kategori); });
+  
+  let html = '<option value="semua">Semua Kategori</option>';
+  Array.from(cats).sort().forEach(c => {
+    html += `<option value="${c}">${c}</option>`;
+  });
+  
+  sel.innerHTML = html;
+  if (Array.from(cats).includes(currentVal) || currentVal === 'semua') {
+    sel.value = currentVal;
+  } else {
+    sel.value = 'semua';
+    filterKategoriAktif = 'semua';
+  }
+}
+
+function inFilterKas(item) {
+  if (filterTipeAktif !== 'semua' && item.tipe !== filterTipeAktif) return false;
+  if (filterKategoriAktif !== 'semua' && item.kategori !== filterKategoriAktif) return false;
+  return true;
 }
 
 // ===== FILTER PERIODE =====
@@ -1846,6 +1908,7 @@ window.onload = function () {
   document.getElementById('tglDariInputKas').value = today;
   document.getElementById('tglSampaiInputKas').value = today;
   document.getElementById('inputTanggal').value = today;
+  updateDropdownKategori();
   renderSemua();
   sinkronAwal();
   mulaiAutoSyncBerkala();
