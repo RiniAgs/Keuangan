@@ -404,7 +404,7 @@ function catatHapus(sheetKey, id) {
   syncQueue.push({ id: 'DEL-' + Date.now(), aksi: 'hapus-' + sheetKey, detail: { id }, waktu: getWaktuLokal() });
   try { localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(syncQueue)); } catch (e) {}
   updateStatusSyncUI();
-  if (navigator.onLine && syncConfig.webAppUrl) {
+  if (navigator.onLine && syncConfig.webAppUrl && syncConfig.apiToken) {
     clearTimeout(syncDebounceTimer);
     syncDebounceTimer = setTimeout(() => jalankanSyncOtomatis(true), 1000);
   }
@@ -413,7 +413,7 @@ function simpanAntreanSync(aksi, detail) {
   syncQueue.push({ id: 'SYNC-' + Date.now(), aksi, detail: detail || {}, waktu: getWaktuLokal() });
   try { localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(syncQueue)); } catch (e) {}
   updateStatusSyncUI();
-  if (navigator.onLine && syncConfig.webAppUrl) {
+  if (navigator.onLine && syncConfig.webAppUrl && syncConfig.apiToken) {
     clearTimeout(syncDebounceTimer);
     syncDebounceTimer = setTimeout(() => jalankanSyncOtomatis(true), 3000);
   }
@@ -478,8 +478,9 @@ function updateStatusSyncUI() {
 
 // ===== MODAL SYNC =====
 function bukaModalSync() {
-  document.getElementById('syncUrlInput').value = DEFAULT_WEBAPP_URL;
-  document.getElementById('syncTokenInput').value = '';
+  // Hapus baris syncUrlInput karena URL sudah hardcode & elemennya mungkin tidak ada
+  const tokenInput = document.getElementById('syncTokenInput');
+  if (tokenInput) tokenInput.value = '';
   document.getElementById('syncConfigModal').classList.remove('hidden');
 }
 function tutupModalSync() { document.getElementById('syncConfigModal').classList.add('hidden'); }
@@ -488,9 +489,10 @@ function handleSyncButton() {
   else bukaModalSync();
 }
 function simpanTokenSync() {
-  const url = (document.getElementById('syncUrlInput').value.trim() || DEFAULT_WEBAPP_URL).trim();
+  // Langsung pakai URL hardcode, abaikan elemen HTML
+  const url = DEFAULT_WEBAPP_URL.trim();
   const token = document.getElementById('syncTokenInput').value.trim();
-  if (!url || token.length < 3) { showToast('URL dan Token wajib diisi.', 'error'); return; }
+  if (!url || token.length < 3) { showToast('Token wajib diisi.', 'error'); return; }
   syncConfig = { webAppUrl: url, apiToken: token };
   try { localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(syncConfig)); } catch (e) {}
   syncQueue = [];
