@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   
-  <!-- PWA Meta --> 
+  <!-- PWA Meta -->
   <meta name="theme-color" content="#F97316">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1562,28 +1562,37 @@ async function prosesTeksKas(teks) {
   tambahChatKas('system', '⏳ Menganalisis...');
   document.getElementById('btnKonfirmasiKas').classList.add('hidden');
 
-  let parsed = parseTeksKasLokal(teks);
-  
-  if (!parsed) {
-    if (syncConfig.webAppUrl && syncConfig.apiToken && navigator.onLine) {
-      try {
-        const resp = await fetch(syncConfig.webAppUrl, {
-          method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ token: syncConfig.apiToken, action: 'groq', text: teks, role: 'satpam' })
-        });
-        const data = await resp.json();
-        if (data.success && data.data && data.data.data) {
-          let ai = data.data.data;
+  let parsed = null;
+  let sumber = '';
+
+  // 1. KITA UTAMAKAN GROQ (AI) JIKA ONLINE & TERHUBUNG
+  if (syncConfig.webAppUrl && syncConfig.apiToken && navigator.onLine) {
+    try {
+      const resp = await fetch(syncConfig.webAppUrl, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ token: syncConfig.apiToken, action: 'groq', text: teks, role: 'satpam' })
+      });
+      const data = await resp.json();
+      if (data.success && data.data && data.data.data) {
+        let ai = data.data.data;
+        if (ai.nominal > 0) {
           parsed = { 
             intent: ai.intent || 'pengeluaran', 
-            nominal: ai.nominal || 0, 
+            nominal: Number(ai.nominal) || 0, 
             keterangan: ai.keterangan || '', 
             kategori: ai.kategori || 'Lainnya',
             tanggal: getTodayLocalYMD()
           };
+          sumber = '🤖 AI (Groq)';
         }
-      } catch (e) { console.error('Groq Error:', e); }
-    }
+      }
+    } catch (e) { console.error('Groq Error:', e); }
+  }
+
+  // 2. JIKA GROQ GAGAL / OFFLINE, PAKAI PARSER LOKAL
+  if (!parsed) {
+    parsed = parseTeksKasLokal(teks);
+    sumber = '⚙️ Lokal (Offline)';
   }
 
   if (!parsed || (Array.isArray(parsed) && parsed.length === 0)) {
@@ -1593,7 +1602,7 @@ async function prosesTeksKas(teks) {
 
   parsedKasData = Array.isArray(parsed) ? parsed : [parsed];
 
-  let ringkasanHtml = `Saya mendengar <b>${parsedKasData.length} transaksi</b>:<br><ul class="list-disc pl-4 mt-1">`;
+  let ringkasanHtml = `<span class="text-[9px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded mb-1 inline-block">Diproses oleh: ${sumber}</span><br>Saya mendengar <b>${parsedKasData.length} transaksi</b>:<br><ul class="list-disc pl-4 mt-1">`;
   parsedKasData.forEach(p => {
     ringkasanHtml += `<li><b>${p.tipe === 'pemasukan' ? 'Masuk' : 'Keluar'}</b>: Rp ${Number(p.nominal).toLocaleString('id-ID')} (${esc(p.keterangan || 'Tanpa Ket')} - ${p.kategori}) <i>tgl ${p.tanggal}</i></li>`;
   });
@@ -1649,6 +1658,7 @@ function eksekusiKonfirmasiKas() {
 function parseTeksKasLokal(teks) {
   let t = teks.toLowerCase();
   
+  // Deteksi Tanggal (default hari ini)
   let tanggal = getTodayLocalYMD();
   if (t.includes('kemarin')) {
     const d = new Date(); d.setDate(d.getDate() - 1);
@@ -1665,6 +1675,7 @@ function parseTeksKasLokal(teks) {
     }
   }
 
+  // Pecah jika multi-item (dipisah kata "dan", "terus", "lalu")
   let items = t.replace(/\b(terus|lalu|kemudian)\b/g, ' dan ').split(/\s+dan\s+/);
   let hasil = [];
 
@@ -1672,23 +1683,44 @@ function parseTeksKasLokal(teks) {
     let segT = seg.trim();
     if (!segT) return;
 
+    // PERBAIKAN 1: Gabungkan spasi antar digit yang terpisah karena voice API
+    // Contoh: "2.455 000" atau "2 455 000" -> jadi "2.455000"
+    segT = segT.replace(/(\d)\s+(\d)/g, '$1$2');
+
+    let nominal = 0;
+    let nominalDitemukan = false;
+    
+    // PERBAIKAN 2: Cari SEMUA angka dan unitnya (bisa menjumlahkan "2 juta 455 ribu")
+    const regexNum = /(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(juta|jt|ribu|rb|k)?/gi;
+    let m;
+    
+    while ((m = regexNum.exec(segT)) !== null) {
+        let numStr = m[1];
+        let unit = m[2] ? m[2].toLowerCase() : '';
+        
+        // Bersihkan titik/koma ribuan
+        let num = parseFloat(numStr.replace(/[.,]/g, ''));
+        
+        // Deteksi desimal (misal: 2.5jt atau 2,5jt) yang bukan pemisah ribuan
+        if ((numStr.includes('.') || numStr.includes(',')) && !/\.\d{3}/.test(numStr) && !/,\d{3}/.test(numStr)) {
+             num = parseFloat(numStr.replace(',', '.'));
+        }
+
+        if (unit === 'juta' || unit === 'jt') num *= 1000000;
+        else if (unit === 'ribu' || unit === 'rb' || unit === 'k') num *= 1000;
+        
+        if (!isNaN(num) && num > 0) {
+            nominal += num;
+            nominalDitemukan = true;
+        }
+        
+        // Hapus angka dari teks agar tidak mengotori keterangan
+        segT = segT.replace(m[0], ' ');
+    }
+
     let intent = '';
     if (/masuk|gaji|bonus|dapat|terima|jual/i.test(segT)) intent = 'pemasukan';
     else if (/keluar|beli|bayar|jajan|bensin|makan|tagihan|listrik/i.test(segT)) intent = 'pengeluaran';
-
-    let nominal = 0;
-    const matchHarga = segT.match(/(?:rp\.?\s*)?(\d+(?:[.,]\d+)?)\s*(ribu|rb|juta|jt|k)\b/i);
-    const matchBesar = segT.match(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,})\b/i);
-    
-    if (matchHarga) {
-      nominal = parseFloat(matchHarga[1].replace(',', '.'));
-      if (matchHarga[2].includes('j') || matchHarga[2].includes('jt')) nominal *= 1000000;
-      else nominal *= 1000;
-      segT = segT.replace(matchHarga[0], '');
-    } else if (matchBesar) {
-      nominal = parseFloat(matchBesar[1].replace(/[.,]/g, ''));
-      segT = segT.replace(matchBesar[0], '');
-    }
 
     let kategori = 'Lainnya';
     if (/bensin|transport|ojek|gojek|grab|parkir/i.test(segT)) kategori = 'Transportasi';
@@ -1703,10 +1735,9 @@ function parseTeksKasLokal(teks) {
                   .trim();
 
     if (keterangan) keterangan = keterangan.charAt(0).toUpperCase() + keterangan.slice(1);
-
     if (!intent) intent = 'pengeluaran';
 
-    if (nominal > 0) {
+    if (nominalDitemukan) {
       hasil.push({ intent, nominal, keterangan, kategori, tanggal });
     }
   });
