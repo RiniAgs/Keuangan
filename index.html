@@ -2219,10 +2219,17 @@ async function tesMegaMegaKas() {
     // FASE 3: AI VISION (SCAN STRUK)
     // ==========================================
     console.log("\n📌 FASE 3: Scan Struk (Mock AI)");
+    
+    // Simpan config asli
+    const backupConfigAI = JSON.parse(JSON.stringify(syncConfig));
+    // ISI TOKEN PALSU AGAR LOLOS VALIDASI
+    syncConfig.webAppUrl = 'https://dummy.com';
+    syncConfig.apiToken = 'DUMMY_TOKEN';
+
     bukaModalVoiceKas();
     await delay(100);
     
-    // Trik: Mock FileReader agar instan (tidak menunggu browser baca file asli)
+    // Trik: Mock FileReader agar instan
     const originalFileReader = window.FileReader;
     window.FileReader = class {
       readAsDataURL() {
@@ -2232,18 +2239,17 @@ async function tesMegaMegaKas() {
       }
     };
 
-    // Simulasi upload gambar (buat object dummy yang menyerupai File)
     const mockInput = { files: [{ name: 'struk.jpg', size: 1000 }] };
     
-    // Trigger fungsi scan
     prosesScanStruk(mockInput);
-    await delay(600); // Beri waktu fetch mock berjalan
+    await delay(800); // Beri waktu lebih untuk fetch berjalan
 
     // Cek apakah chat berisi hasil scan
     cek("AI Vision berhasil isi form", document.getElementById('chatKasContainer').innerHTML.includes('120.000'));
     
-    // Kembalikan FileReader asli
+    // Kembalikan FileReader & Config asli
     window.FileReader = originalFileReader;
+    syncConfig = backupConfigAI;
     tutupModalVoiceKas();
 
     // ==========================================
