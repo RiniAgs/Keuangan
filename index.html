@@ -301,6 +301,12 @@
     </div>
   </section>
 
+  <!-- TAGIHAN -->
+  <section id="page-tagihan" class="page-section relative">
+    <button onclick="bukaModalTagihan()" class="w-full py-3.5 rounded-2xl bg-orange-500 text-white text-sm font-extrabold shadow-sm mb-4">➕ Tambah Tagihan / Hutang</button>
+    <div id="listTagihan" class="space-y-3"></div>
+  </section>
+
   <!-- PENGATURAN -->
   <section id="page-pengaturan" class="page-section">
     <button type="button" onclick="bukaModalPanduanKas()" class="w-full py-3.5 rounded-2xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-sm font-extrabold transition shadow-sm mb-4 flex items-center justify-center gap-2">
@@ -459,10 +465,52 @@
   </div>
 </div>
 
+<!-- Modal Tagihan -->
+<div id="modalTagihan" class="fixed inset-0 z-50 hidden bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 transform transition-transform translate-y-full sm:translate-y-0" id="modalTagihanContent">
+    <div class="flex justify-between items-center mb-6">
+      <h2 class="text-lg font-extrabold text-slate-900" id="judulModalTagihan">Catat Tagihan</h2>
+      <button onclick="tutupModalTagihan()" class="text-slate-400 text-2xl font-bold">&times;</button>
+    </div>
+    <form onsubmit="simpanTagihan(event)" class="space-y-4">
+      <div class="flex bg-slate-100 p-1 rounded-xl">
+        <button type="button" id="btnTipeHutang" onclick="setTipeTagihan('Hutang')" class="flex-1 py-2 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-sm">🔴 Hutang (Saya)</button>
+        <button type="button" id="btnTipePiutang" onclick="setTipeTagihan('Piutang')" class="flex-1 py-2 rounded-lg text-xs font-bold text-slate-500">🟢 Piutang (Orang)</button>
+      </div>
+      <input type="hidden" id="inputTipeTagihan" value="Hutang">
+      
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Nama Tagihan / Nama Orang</label>
+        <input type="text" id="inputNamaTagihan" required placeholder="Misal: Bayar Wifi / Pinjam ke Budi" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Nominal (Rp)</label>
+          <input type="text" inputmode="numeric" id="inputNominalTagihan" required placeholder="0" oninput="formatRibuan(this)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Jatuh Tempo</label>
+          <input type="date" id="inputTempoTagihan" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold outline-none">
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Catatan (Opsional)</label>
+        <input type="text" id="inputCatatanTagihan" placeholder="Misal: Bayar sebelum tgl 10" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none">
+      </div>
+      <button type="submit" id="btnSimpanTagihan" class="w-full py-3.5 rounded-xl bg-orange-500 text-white font-extrabold text-sm mt-2">Simpan Tagihan</button>
+    </form>
+  </div>
+</div>
+
 <nav class="bottom-nav max-w-lg mx-auto">
   <a class="nav-item active" onclick="bukaHalaman('beranda')" id="navBtn_beranda"><span class="nav-icon">🏠</span><span>Beranda</span></a>
   <a class="nav-item" onclick="bukaHalaman('riwayat')" id="navBtn_riwayat"><span class="nav-icon">🧾</span><span>Riwayat</span></a>
-  <a class="nav-item" onclick="bukaHalaman('statistik')" id="navBtn_statistik"><span class="nav-icon">📊</span><span>Statistik</span></a>
+      <a class="nav-item" onclick="bukaHalaman('tagihan')" id="navBtn_tagihan">
+      <span class="nav-icon">📅</span><span>Tagihan</span>
+    </a>
+    <a class="nav-item" onclick="bukaHalaman('statistik')" id="navBtn_statistik">
+      <span class="nav-icon">📊</span><span>Statistik</span>
+    </a>
   <a class="nav-item" onclick="bukaHalaman('pengaturan')" id="navBtn_pengaturan"><span class="nav-icon">⚙️</span><span>Atur</span></a>
 </nav>
 
@@ -579,7 +627,7 @@ function formatRibuan(input) {
   if (val) input.value = Number(val).toLocaleString('id-ID');
 }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function getStateKosong() { return { listKas: [] }; }
+function getStateKosong() { return { listKas: [], tagihanList: [] }; }
 
 // ===== TOAST =====
 function showToast(msg, tipe) {
@@ -618,7 +666,10 @@ function muatState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      state = { listKas: Array.isArray(parsed.listKas) ? parsed.listKas : [] };
+      state = { 
+        listKas: Array.isArray(parsed.listKas) ? parsed.listKas : [],
+        tagihanList: Array.isArray(parsed.tagihanList) ? parsed.tagihanList : []
+      };
     }
   } catch (e) { state = getStateKosong(); }
 }
@@ -643,7 +694,13 @@ function muatKonfigurasiSync() {
   try { const q = localStorage.getItem(SYNC_QUEUE_KEY); syncQueue = q ? JSON.parse(q) : []; if (!Array.isArray(syncQueue)) syncQueue = []; } catch (e) { syncQueue = []; }
   try {
     const d = localStorage.getItem(DELETED_IDS_KEY);
-    if (d) { const p = JSON.parse(d); pendingDeletedIds = { listKas: Array.isArray(p.listKas) ? p.listKas : [] }; }
+    if (d) { 
+      const p = JSON.parse(d); 
+      pendingDeletedIds = { 
+        listKas: Array.isArray(p.listKas) ? p.listKas : [],
+        tagihanList: Array.isArray(p.tagihanList) ? p.tagihanList : []
+      }; 
+    }
   } catch (e) {}
   try { const t = localStorage.getItem(TRASH_KEY); trashBin = t ? JSON.parse(t) : []; if (!Array.isArray(trashBin)) trashBin = []; } catch (e) { trashBin = []; }
   try { const r = localStorage.getItem(LOCAL_RESET_KEY); if (r) localResetAt = parseInt(r, 10) || 0; } catch (e) {}
@@ -933,7 +990,9 @@ function tutupModalTrash() { document.getElementById('trashModal').classList.add
 function pulihkanDariTrash(idx) {
   const t = trashBin[idx];
   if (!t) return;
-  state.listKas.push(t.data); simpanState();
+  if (!Array.isArray(state[t.sheetKey])) state[t.sheetKey] = [];
+  state[t.sheetKey].push(t.data); 
+  simpanState();
   if (pendingDeletedIds.listKas) {
     pendingDeletedIds.listKas = pendingDeletedIds.listKas.filter(id => id !== t.data.id);
     try { localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(pendingDeletedIds)); } catch (e) {}
@@ -2130,6 +2189,144 @@ function klikInstallAplikasi() {
     'Android (Chrome): Ketuk menu titik tiga (⋮) di kanan atas, lalu pilih "Instal Aplikasi" / "Tambahkan ke Layar Utama".\n\niPhone (Safari): Ketuk ikon Share (kotak dengan panah ke atas), lalu pilih "Add to Home Screen".',
     function() {}
   );
+}
+
+// ===== TAGIHAN & HUTANG =====
+function setTipeTagihan(tipe) {
+  document.getElementById('inputTipeTagihan').value = tipe;
+  const a = document.getElementById('btnTipeHutang'), b = document.getElementById('btnTipePiutang');
+  if (tipe === 'Hutang') {
+    a.className = 'flex-1 py-2 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-sm';
+    b.className = 'flex-1 py-2 rounded-lg text-xs font-bold text-slate-500';
+  } else {
+    b.className = 'flex-1 py-2 rounded-lg text-xs font-bold bg-white text-emerald-600 shadow-sm';
+    a.className = 'flex-1 py-2 rounded-lg text-xs font-bold text-slate-500';
+  }
+}
+
+function bukaModalTagihan() {
+  document.getElementById('judulModalTagihan').textContent = 'Catat Tagihan';
+  document.getElementById('inputNamaTagihan').value = '';
+  document.getElementById('inputNominalTagihan').value = '';
+  document.getElementById('inputTempoTagihan').value = getTodayLocalYMD();
+  document.getElementById('inputCatatanTagihan').value = '';
+  setTipeTagihan('Hutang');
+  document.getElementById('modalTagihan').classList.remove('hidden');
+  setTimeout(() => document.getElementById('modalTagihanContent').classList.remove('translate-y-full'), 10);
+}
+
+function tutupModalTagihan() {
+  document.getElementById('modalTagihanContent').classList.add('translate-y-full');
+  setTimeout(() => document.getElementById('modalTagihan').classList.add('hidden'), 300);
+}
+
+function simpanTagihan(e) {
+  e.preventDefault();
+  const nama = document.getElementById('inputNamaTagihan').value.trim();
+  const nominal = parseInt(document.getElementById('inputNominalTagihan').value.replace(/\D/g, ''), 10) || 0;
+  const jatuhTempo = document.getElementById('inputTempoTagihan').value;
+  const catatan = document.getElementById('inputCatatanTagihan').value.trim();
+  const tipe = document.getElementById('inputTipeTagihan').value;
+  
+  if (nominal <= 0 || !nama) { showToast('Nama & nominal wajib.', 'error'); return; }
+  
+  const now = getWaktuLokal();
+  
+  state.tagihanList.push({
+    id: 'TGH-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    nama, tipe, nominal, jatuhTempo, catatan, 
+    status: 'Belum Lunas', updatedAt: now
+  });
+  
+  simpanState();
+  simpanAntreanSync('tambahTagihan', { nama });
+  renderSemua();
+  tutupModalTagihan();
+  showToast('Tagihan tersimpan.');
+}
+
+function lunasiTagihan(id) {
+  const item = state.tagihanList.find(x => x.id === id);
+  if (!item) return;
+  bukaModalKonfirmasi('Lunasi Tagihan', `Tandai "${item.nama}" sebagai Lunas?`, function() {
+    item.status = 'Lunas';
+    item.updatedAt = getWaktuLokal();
+    simpanState();
+    simpanAntreanSync('editTagihan', { id });
+    renderSemua();
+    showToast('Tagihan Lunas!');
+  });
+}
+
+function hapusTagihan(id) {
+  const item = state.tagihanList.find(x => x.id === id);
+  if (!item) return;
+  bukaModalKonfirmasi('Hapus Tagihan', `Hapus tagihan "${item.nama}"?`, function() {
+    trashBin.push({ sheetKey: 'tagihanList', data: item, deletedAt: getWaktuLokal() });
+    simpanTrash();
+    state.tagihanList = state.tagihanList.filter(x => x.id !== id);
+    catatHapus('tagihanList', id);
+    simpanState(); renderSemua(); showToast('Tagihan dihapus.');
+  });
+}
+
+function renderTagihan() {
+  const c = document.getElementById('listTagihan');
+  if (!c) return;
+  
+  if (!state.tagihanList || state.tagihanList.length === 0) {
+    c.innerHTML = '<div class="text-center text-xs text-slate-400 py-6">Belum ada tagihan atau hutang.</div>';
+    return;
+  }
+  
+  // Urutkan: Belum Lunas duluan, lalu berdasarkan jatuh tempo terdekat
+  const sorted = [...state.tagihanList].sort((a, b) => {
+    if (a.status !== b.status) return a.status === 'Belum Lunas' ? -1 : 1;
+    return a.jatuhTempo.localeCompare(b.jatuhTempo);
+  });
+
+  const today = getTodayLocalYMD();
+
+  c.innerHTML = sorted.map(item => {
+    const isHutang = item.tipe === 'Hutang';
+    const isLunas = item.status === 'Lunas';
+    const lewatTempo = item.jatuhTempo < today && !isLunas;
+    
+    let colorClass = isHutang ? 'text-rose-600' : 'text-emerald-600';
+    let bgClass = isHutang ? 'bg-rose-100' : 'bg-emerald-100';
+    let badgeClass = isLunas ? 'bg-slate-100 text-slate-500' : (lewatTempo ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700');
+    let statusText = isLunas ? 'Lunas' : (lewatTempo ? 'Lewat Tempo!' : 'Belum Lunas');
+
+    if (isLunas) {
+      colorClass = 'text-slate-400';
+      bgClass = 'bg-slate-100';
+    }
+
+    return `
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 mb-3 ${isLunas ? 'opacity-60' : ''}">
+        <div class="flex justify-between items-start mb-2">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl ${bgClass} ${colorClass} flex items-center justify-center text-lg font-bold">
+              ${isHutang ? '📤' : '📥'}
+            </div>
+            <div>
+              <p class="text-sm font-bold text-slate-800">${esc(item.nama)}</p>
+              <p class="text-[10px] text-slate-500">Tempo: ${formatTanggal(item.jatuhTempo)}</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <p class="text-sm font-extrabold ${colorClass}">${formatRupiah(item.nominal)}</p>
+            <span class="text-[9px] font-bold px-2 py-0.5 rounded ${badgeClass}">${statusText}</span>
+          </div>
+        </div>
+        ${item.catatan ? `<p class="text-[10px] text-slate-400 mt-1 italic">"${esc(item.catatan)}"</p>` : ''}
+        <div class="flex justify-end gap-2 mt-3 pt-3 border-t border-slate-50">
+          ${!isLunas ? `<button onclick="lunasiTagihan('${item.id}')" class="px-3 py-1 rounded-lg bg-emerald-50 text-emerald-600 font-bold text-[10px]">✅ Lunasi</button>` : ''}
+          <button onclick="hapusTagihan('${item.id}')" class="px-3 py-1 rounded-lg bg-rose-50 text-rose-600 font-bold text-[10px]">🗑️ Hapus</button>
+        </div>
+      </div>
+    `;
+  }).join('');
 }
 
 // ===== INIT =====
