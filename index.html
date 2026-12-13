@@ -1066,7 +1066,8 @@ function renderSaldo() {
     else k += Number(item.nominal) || 0;
   });
   
-  document.getElementById('posSaldo').textContent = formatRupiah(m - k - tab);
+  document.getElementById('txtMasukBulanIni').textContent = formatRupiah(m);
+  document.getElementById('txtKeluarBulanIni').textContent = formatRupiah(k + tab); // Keluar + Tabungan dianggap uang pergi
   document.getElementById('txtMasukBulanIni').textContent = formatRupiah(m);
   document.getElementById('txtKeluarBulanIni').textContent = formatRupiah(k);
   
