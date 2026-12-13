@@ -280,6 +280,10 @@
         <button type="button" id="btnSyncSekarang" onclick="handleSyncButton()" class="px-3.5 py-3 rounded-xl bg-orange-500 text-white text-xs font-extrabold">☁️ Sync Sekarang</button>
         <button type="button" onclick="paksaTarikDataServer()" class="px-3.5 py-3 rounded-xl bg-slate-800 text-white text-xs font-extrabold">🔄 Paksa Tarik</button>
       </div>
+      <!-- Tombol Install PWA -->
+      <button type="button" id="btnInstallApp" onclick="klikInstallAplikasi()" class="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold transition shadow-sm mb-4">
+        📲 Install Aplikasi di HP
+      </button>
       <div class="border-t border-slate-200 pt-4">
         <h4 class="text-xs font-extrabold text-slate-800 mb-2">🩺 Status Cache</h4>
         <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-3">
@@ -455,6 +459,7 @@ let chartPieInstance = null;
 let chartBarInstance = null;
 let currentBudget = 0;
 let periodeKas = 'bulanan';
+let deferredInstallPrompt = null;
 
 function toYMD(dt) {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -1669,6 +1674,37 @@ async function tesMegaMegaKas() {
       console.warn(`⚠️ MEGA-MEGA TEST SELESAI: ${lolos} Lulus, ${gagal} Gagal. Ada bug yang perlu diperbaiki.`);
     }
   }
+}
+
+// ===== INSTALL PWA =====
+window.addEventListener('beforeinstallprompt', function(e) {
+  e.preventDefault();
+  deferredInstallPrompt = e; // Simpan event untuk dipicu lewat tombol
+});
+
+function klikInstallAplikasi() {
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  
+  if (isStandalone) { 
+    showToast('Aplikasi sudah berjalan dalam mode layar penuh.', 'success'); 
+    return; 
+  }
+  
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    deferredInstallPrompt.userChoice.then(function(choiceResult) {
+      if (choiceResult && choiceResult.outcome === 'accepted') showToast('Proses instalasi dimulai!');
+      deferredInstallPrompt = null;
+    }).catch(function() {});
+    return;
+  }
+  
+  // Panduan manual jika browser tidak mendukung prompt otomatis (seperti di iOS)
+  bukaModalKonfirmasi(
+    'Pasang Aplikasi ke Layar Utama',
+    'Android (Chrome): Ketuk menu titik tiga (⋮) di kanan atas, lalu pilih "Instal Aplikasi" / "Tambahkan ke Layar Utama".\n\niPhone (Safari): Ketuk ikon Share (kotak dengan panah ke atas), lalu pilih "Add to Home Screen".',
+    function() {}
+  );
 }
 
 // ===== INIT =====
