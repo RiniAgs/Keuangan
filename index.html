@@ -3,486 +3,881 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#F97316">
   <title>Buku Kas Keluarga</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
     body { font-family: 'Inter', sans-serif; background-color: #FDF6F0; -webkit-tap-highlight-color: transparent; }
     .hide-scrollbar::-webkit-scrollbar { display: none; }
-    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-    
     .page-section { display: none; padding-bottom: 90px; }
     .page-section.active { display: block; animation: fadeIn 0.3s ease-out; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    
-    .hero-card { background: linear-gradient(135deg, #F97316 0%, #EA580C 100%); box-shadow: 0 10px 25px -5px rgba(234, 88, 12, 0.4); }
-    
-    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: #ffffff; border-top: 1px solid #e2e8f0; z-index: 40; display: flex; justify-content: space-around; padding: 10px 4px 15px 4px; box-shadow: 0 -4px 10px rgba(0,0,0,0.03); border-radius: 20px 20px 0 0; }
+    .hero-card { background: linear-gradient(135deg, #F97316 0%, #EA580C 100%); box-shadow: 0 10px 25px -5px rgba(234,88,12,0.4); }
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #e2e8f0; z-index: 40; display: flex; justify-content: space-around; padding: 10px 4px 15px 4px; box-shadow: 0 -4px 10px rgba(0,0,0,0.03); border-radius: 20px 20px 0 0; }
     .nav-item { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #94a3b8; font-size: 10px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
     .nav-item.active { color: #EA580C; }
-    .nav-item.active .nav-icon { transform: translateY(-3px); }
     .nav-icon { font-size: 20px; transition: transform 0.2s; }
+    .nav-item.active .nav-icon { transform: translateY(-3px); }
+    .badge-k { font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 9999px; }
+    .badge-online { background: #d1fae5; color: #065f46; }
+    .badge-local { background: #e0f2fe; color: #075985; }
+    .badge-offline { background: #fee2e2; color: #991b1b; }
+    .badge-antrean { background: #fef3c7; color: #92400e; }
+    .badge-konflik { background: #fee2e2; color: #991b1b; cursor: pointer; }
   </style>
 </head>
 <body class="text-slate-800 min-h-screen">
 
-  <header class="px-5 pt-6 pb-4 flex justify-between items-center bg-[#FDF6F0] sticky top-0 z-30">
-    <div>
-      <p class="text-xs font-semibold text-slate-500">Selamat datang,</p>
-      <div class="flex items-center gap-2">
-        <h1 class="text-xl font-extrabold text-slate-900">Dompet Keluarga</h1>
-      </div>
-    </div>
-    
-    <!-- Profil Selector -->
-    <div class="relative">
-      <select id="pilihProfil" onchange="gantiProfil(this.value)" class="appearance-none bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-xl px-3 py-2 outline-none shadow-sm cursor-pointer">
-        <option value="Semua">👨‍👩‍👧 Semua</option>
-        <option value="Ayah">👨 Ayah</option>
-        <option value="Ibu">👩 Ibu</option>
-        <option value="Anak">👦 Anak</option>
-      </select>
-    </div>
-  </header>
+<div id="toastBox" class="fixed top-20 left-1/2 -translate-x-1/2 z-[60] hidden w-[calc(100%-2rem)] max-w-sm">
+  <div id="toastContent" class="px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white bg-slate-900 flex items-center gap-2">
+    <span id="toastIcon">✅</span><span id="toastText">Berhasil</span>
+  </div>
+</div>
 
-  <main class="px-5 max-w-lg mx-auto">
-    
-    <!-- ================= HALAMAN BERANDA ================= -->
-    <section id="page-beranda" class="page-section active">
-      
-      <!-- Kartu Saldo -->
-      <div class="hero-card rounded-3xl p-6 text-white relative overflow-hidden mb-6">
-        <div class="absolute -right-4 -top-4 text-8xl opacity-10">💰</div>
-        <p class="text-sm font-medium opacity-90 mb-1">Total Saldo (<span id="labelProfilSaldo">Semua</span>)</p>
-        <h2 class="text-3xl font-extrabold mb-4" id="txtSaldo">Rp 0</h2>
-        
-        <div class="flex gap-3 relative z-10">
-          <button onclick="bukaModalTransaksi('Pemasukan')" class="flex-1 bg-white/20 hover:bg-white/30 backdrop-blur-md py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition">
-            <span>⬇️</span> Pemasukan
-          </button>
-          <button onclick="bukaModalTransaksi('Pengeluaran')" class="flex-1 bg-white/20 hover:bg-white/30 backdrop-blur-md py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition">
-            <span>⬆️</span> Pengeluaran
-          </button>
-        </div>
-      </div>
-
-      <!-- Ringkasan Bulan Ini -->
-      <div class="grid grid-cols-2 gap-3 mb-6">
-        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
-          <div class="flex items-center gap-2 mb-1">
-            <div class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xs">⬇️</div>
-            <span class="text-[10px] font-bold text-slate-500 uppercase">Masuk Bulan Ini</span>
-          </div>
-          <p class="text-sm font-extrabold text-emerald-600" id="txtMasukBulanIni">Rp 0</p>
-        </div>
-        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
-          <div class="flex items-center gap-2 mb-1">
-            <div class="w-6 h-6 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-xs">⬆️</div>
-            <span class="text-[10px] font-bold text-slate-500 uppercase">Keluar Bulan Ini</span>
-          </div>
-          <p class="text-sm font-extrabold text-rose-600" id="txtKeluarBulanIni">Rp 0</p>
-        </div>
-      </div>
-
-      <!-- Transaksi Terakhir -->
-      <div class="mb-6">
-        <div class="flex justify-between items-center mb-3">
-          <h3 class="text-sm font-extrabold text-slate-800">Transaksi Terakhir</h3>
-          <button onclick="bukaHalaman('riwayat')" class="text-[11px] font-bold text-orange-600">Lihat Semua</button>
-        </div>
-        <div id="listTransaksiTerakhir" class="space-y-3">
-          <div class="text-center text-xs text-slate-400 py-4">Belum ada transaksi.</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ================= HALAMAN RIWAYAT ================= -->
-    <section id="page-riwayat" class="page-section">
-      <div class="flex gap-2 overflow-x-auto hide-scrollbar mb-5 pb-1">
-        <button class="px-4 py-2 rounded-xl bg-orange-500 text-white text-xs font-bold whitespace-nowrap">Bulan Ini</button>
-        <button class="px-4 py-2 rounded-xl bg-white text-slate-600 border border-slate-200 text-xs font-bold whitespace-nowrap">Semua</button>
-      </div>
-      
-      <div id="listRiwayat" class="space-y-3">
-        <!-- Diisi oleh JS -->
-      </div>
-    </section>
-
-    <!-- ================= HALAMAN PENGATURAN ================= -->
-    <section id="page-pengaturan" class="page-section">
-      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
-        <h3 class="text-sm font-extrabold text-slate-800 mb-4">Sinkronisasi Cloud</h3>
-        <button onclick="sinkronisasiData()" class="w-full py-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-sm font-bold shadow-md transition mb-3">☁️ Sync ke Spreadsheet</button>
-        <button onclick="hapusSemuaData()" class="w-full py-3 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-sm font-bold transition">🗑️ Hapus Data Lokal</button>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- BOTTOM NAVIGATION -->
-  <nav class="bottom-nav max-w-lg mx-auto">
-    <a class="nav-item active" onclick="bukaHalaman('beranda')" id="navBtn_beranda">
-      <span class="nav-icon">🏠</span><span>Beranda</span>
-    </a>
-    <a class="nav-item" onclick="bukaHalaman('riwayat')" id="navBtn_riwayat">
-      <span class="nav-icon">🧾</span><span>Riwayat</span>
-    </a>
-    <a class="nav-item" onclick="bukaHalaman('pengaturan')" id="navBtn_pengaturan">
-      <span class="nav-icon">⚙️</span><span>Atur</span>
-    </a>
-  </nav>
-
-  <!-- MODAL INPUT TRANSAKSI -->
-  <div id="modalTransaksi" class="fixed inset-0 z-50 hidden bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4 transition-opacity">
-    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 transform transition-transform translate-y-full sm:translate-y-0" id="modalTransaksiContent">
-      <div class="flex justify-between items-center mb-6">
-        <h2 class="text-lg font-extrabold text-slate-900" id="judulModal">Catat Transaksi</h2>
-        <button onclick="tutupModalTransaksi()" class="text-slate-400 text-2xl font-bold">&times;</button>
-      </div>
-
-      <form onsubmit="simpanTransaksi(event)" class="space-y-4">
-        
-        <!-- Tipe -->
-        <div class="flex bg-slate-100 p-1 rounded-xl">
-          <button type="button" id="btnTipeMasuk" onclick="setTipe('Pemasukan')" class="flex-1 py-2 rounded-lg text-xs font-bold bg-white text-emerald-600 shadow-sm transition">Pemasukan</button>
-          <button type="button" id="btnTipeKeluar" onclick="setTipe('Pengeluaran')" class="flex-1 py-2 rounded-lg text-xs font-bold text-slate-500 transition">Pengeluaran</button>
-        </div>
-
-        <input type="hidden" id="inputTipe" value="Pemasukan">
-
-        <!-- Pemilik (Hanya muncul jika mode Semua) -->
-        <div id="wrapPemilik" class="hidden">
-          <label class="block text-xs font-bold text-slate-600 mb-1">Siapa yang mencatat?</label>
-          <select id="inputPemilik" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold outline-none">
-            <option value="Ayah">Ayah</option>
-            <option value="Ibu">Ibu</option>
-            <option value="Anak">Anak</option>
-            <option value="Bersama">Bersama</option>
-          </select>
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">Nominal (Rp)</label>
-          <input type="text" inputmode="numeric" id="inputNominal" required placeholder="0" oninput="formatRibuan(this)" class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-lg font-extrabold text-slate-800 outline-none focus:border-orange-500 focus:bg-white transition">
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Tanggal</label>
-            <input type="date" id="inputTanggal" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold outline-none">
-          </div>
-          <div>
-            <label class="block text-xs font-bold text-slate-600 mb-1">Kategori</label>
-            <select id="inputKategori" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold outline-none">
-              <option>Makanan & Minuman</option>
-              <option>Transportasi</option>
-              <option>Belanja Harian</option>
-              <option>Tagihan (Listrik/Air)</option>
-              <option>Gaji / Pemasukan</option>
-              <option>Lainnya</option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold text-slate-600 mb-1">Keterangan</label>
-          <input type="text" id="inputKeterangan" required placeholder="Misal: Beli Bensin" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-orange-500">
-        </div>
-
-        <button type="submit" class="w-full py-3.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-sm shadow-lg mt-2">Simpan Transaksi</button>
-      </form>
+<!-- Modal Konfirmasi -->
+<div id="confirmModal" class="fixed inset-0 z-[70] hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
+    <h3 class="text-base font-extrabold text-slate-900" id="confirmTitle">Konfirmasi</h3>
+    <p class="text-sm text-slate-600 mt-2 whitespace-pre-line" id="confirmMessage">Yakin?</p>
+    <div class="mt-5 flex justify-end gap-2">
+      <button type="button" onclick="tutupModalKonfirmasi()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Batal</button>
+      <button type="button" id="confirmYesBtn" class="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white">Ya</button>
     </div>
   </div>
+</div>
 
-  <script>
-    // ==========================================
-    // STATE & CONFIG
-    // ==========================================
-    const STORAGE_KEY = 'BUKU_KAS_KELUARGA_V1';
-    const CONFIG_KEY = 'BUKU_KAS_CONFIG_V1';
-    
-    let state = { listKas: [] };
-    let config = { webAppUrl: '', apiToken: 'KAS_TOKEN_2026' };
-    let currentProfile = 'Semua';
+<!-- Modal Sync -->
+<div id="syncConfigModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
+    <div class="text-center mb-4">
+      <div class="text-4xl mb-2">🔗</div>
+      <h3 class="text-base font-extrabold text-slate-900">Sambungkan ke Spreadsheet</h3>
+      <p class="text-xs text-slate-500 mt-1">Masukkan URL Web App + Token API.</p>
+    </div>
+    <div class="space-y-3">
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">URL Web App</label>
+        <input type="text" id="syncUrlInput" placeholder="https://script.google.com/macros/s/..." class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs outline-none">
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">API Token</label>
+        <input type="password" id="syncTokenInput" placeholder="KAS_TOKEN_2026" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none">
+      </div>
+    </div>
+    <div class="flex justify-end gap-2 mt-4">
+      <button type="button" onclick="tutupModalSync()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Batal</button>
+      <button type="button" onclick="simpanTokenSync()" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-orange-500 text-white">Hubungkan</button>
+    </div>
+  </div>
+</div>
 
-    // ==========================================
-    // INIT & NAVIGASI
-    // ==========================================
-    function bukaHalaman(nama) {
-      document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active'));
-      document.getElementById('page-' + nama).classList.add('active');
-      
-      document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
-      document.getElementById('navBtn_' + nama).classList.add('active');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+<!-- Modal Trash -->
+<div id="trashModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl flex flex-col max-h-[85vh]">
+    <div class="flex items-center justify-between mb-3">
+      <div>
+        <h3 class="text-base font-extrabold text-slate-900">🔄 Tong Sampah</h3>
+        <p class="text-[11px] text-slate-500">Data terakhir yang dihapus. Klik Pulihkan jika salah hapus.</p>
+      </div>
+      <button type="button" onclick="tutupModalTrash()" class="text-slate-400 text-lg px-2">✕</button>
+    </div>
+    <div id="trashListContainer" class="flex-1 overflow-y-auto space-y-2 pr-1 min-h-[100px]"></div>
+    <div class="flex justify-end pt-2">
+      <button type="button" onclick="tutupModalTrash()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Konflik -->
+<div id="modalKonflikData" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl max-w-2xl w-full p-5 shadow-xl flex flex-col max-h-[85vh]">
+    <div class="flex items-center justify-between mb-3">
+      <div>
+        <h3 class="text-base font-extrabold text-slate-900">⚠️ Daftar Konflik</h3>
+        <p class="text-[11px] text-slate-500">Data di HP ini diabaikan karena data di Sheet lebih baru.</p>
+      </div>
+      <button type="button" onclick="tutupModalKonflik()" class="text-slate-400 text-lg px-2">✕</button>
+    </div>
+    <div class="overflow-x-auto border border-slate-200 rounded-xl flex-1 mb-3">
+      <table class="w-full text-left border-collapse text-[11px] min-w-[400px]">
+        <thead class="bg-slate-800 text-white">
+          <tr>
+            <th class="px-3 py-2">Keterangan</th>
+            <th class="px-3 py-2 text-center">Tanggal</th>
+            <th class="px-3 py-2 text-right">Nominal</th>
+            <th class="px-3 py-2 text-center">Selisih</th>
+            <th class="px-3 py-2 text-center">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="tbodyKonflikData" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+    <div class="flex flex-col sm:flex-row gap-2">
+      <button type="button" onclick="abaikanSemuaKonflik()" class="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Abaikan Semua</button>
+      <button type="button" onclick="timpaSemuaKonflik()" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white text-xs font-extrabold">Timpa Semua</button>
+    </div>
+  </div>
+</div>
+
+<header class="px-5 pt-6 pb-4 bg-[#FDF6F0] sticky top-0 z-30">
+  <div class="flex justify-between items-start">
+    <div>
+      <p class="text-xs font-semibold text-slate-500">Selamat datang,</p>
+      <h1 class="text-xl font-extrabold text-slate-900">Dompet Keluarga</h1>
+      <div class="flex items-center gap-1.5 mt-1">
+        <span id="badgeKoneksi" class="badge-k badge-local">● Lokal</span>
+        <span id="badgeAntrean" class="badge-k badge-antrean hidden"></span>
+        <span id="badgeKonflik" class="badge-k badge-konflik hidden" onclick="bukaModalKonflik()">⚠️ Konflik</span>
+      </div>
+    </div>
+    <select id="pilihProfil" onchange="gantiProfil(this.value)" class="appearance-none bg-white border border-slate-200 text-slate-700 text-xs font-bold rounded-xl px-3 py-2 outline-none shadow-sm">
+      <option value="Semua">👨‍👩‍👧 Semua</option>
+      <option value="Ayah">👨 Ayah</option>
+      <option value="Ibu">👩 Ibu</option>
+      <option value="Anak">👦 Anak</option>
+    </select>
+  </div>
+</header>
+
+<main class="px-5 max-w-lg mx-auto">
+
+  <!-- BERANDA -->
+  <section id="page-beranda" class="page-section active">
+    <div class="hero-card rounded-3xl p-6 text-white relative overflow-hidden mb-6">
+      <div class="absolute -right-4 -top-4 text-8xl opacity-10">💰</div>
+      <p class="text-sm font-medium opacity-90 mb-1">Total Saldo (<span id="labelProfilSaldo">Semua</span>)</p>
+      <h2 class="text-3xl font-extrabold mb-4" id="txtSaldo">Rp 0</h2>
+      <div class="flex gap-3 relative z-10">
+        <button onclick="bukaModalTransaksi('Pemasukan')" class="flex-1 bg-white/20 py-2.5 rounded-xl text-xs font-bold">⬇️ Pemasukan</button>
+        <button onclick="bukaModalTransaksi('Pengeluaran')" class="flex-1 bg-white/20 py-2.5 rounded-xl text-xs font-bold">⬆️ Pengeluaran</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3 mb-6">
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+        <div class="flex items-center gap-2 mb-1">
+          <div class="w-6 h-6 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center text-xs">⬇️</div>
+          <span class="text-[10px] font-bold text-slate-500 uppercase">Masuk Bulan Ini</span>
+        </div>
+        <p class="text-sm font-extrabold text-emerald-600" id="txtMasukBulanIni">Rp 0</p>
+      </div>
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+        <div class="flex items-center gap-2 mb-1">
+          <div class="w-6 h-6 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-xs">⬆️</div>
+          <span class="text-[10px] font-bold text-slate-500 uppercase">Keluar Bulan Ini</span>
+        </div>
+        <p class="text-sm font-extrabold text-rose-600" id="txtKeluarBulanIni">Rp 0</p>
+      </div>
+    </div>
+
+    <div class="mb-6">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="text-sm font-extrabold text-slate-800">Transaksi Terakhir</h3>
+        <button onclick="bukaHalaman('riwayat')" class="text-[11px] font-bold text-orange-600">Lihat Semua</button>
+      </div>
+      <div id="listTransaksiTerakhir" class="space-y-3">
+        <div class="text-center text-xs text-slate-400 py-4">Belum ada transaksi.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIWAYAT -->
+  <section id="page-riwayat" class="page-section">
+    <input type="text" id="cariRiwayat" oninput="renderSemua()" placeholder="Cari keterangan / kategori..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none mb-4">
+    <div id="listRiwayat" class="space-y-3"></div>
+  </section>
+
+  <!-- PENGATURAN -->
+  <section id="page-pengaturan" class="page-section">
+    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-sm font-extrabold text-slate-800">Sinkronisasi Cloud</h3>
+        <span id="statusKoneksi" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-500">● Lokal</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2 mb-4">
+        <button type="button" id="btnSyncSekarang" onclick="handleSyncButton()" class="px-3.5 py-3 rounded-xl bg-orange-500 text-white text-xs font-extrabold">☁️ Sync Sekarang</button>
+        <button type="button" onclick="paksaTarikDataServer()" class="px-3.5 py-3 rounded-xl bg-slate-800 text-white text-xs font-extrabold">🔄 Paksa Tarik</button>
+      </div>
+      <div class="border-t border-slate-200 pt-4">
+        <h4 class="text-xs font-extrabold text-slate-800 mb-2">🩺 Status Cache</h4>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-3">
+          <div class="flex justify-between items-center mb-1">
+            <span class="text-[11px] text-slate-600 font-semibold">Antrean Belum Terkirim:</span>
+            <span id="labelAntreanCache" class="text-xs font-extrabold text-amber-600">0 Data</span>
+          </div>
+          <div class="flex justify-between items-center">
+            <span class="text-[11px] text-slate-600 font-semibold">Sinkron Terakhir:</span>
+            <span id="labelWaktuSync" class="text-xs font-bold text-slate-800">Belum pernah</span>
+          </div>
+        </div>
+        <button type="button" onclick="bukaModalTrash()" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">🔄 Tong Sampah</button>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
+      <h3 class="text-sm font-extrabold text-rose-600 mb-2">Zona Berbahaya</h3>
+      <p class="text-[10px] text-slate-500 mb-3">Data lokal HP akan dihapus. Data di Sheet TIDAK terhapus.</p>
+      <button onclick="konfirmasiKosongkanSemua()" class="w-full py-3 rounded-xl bg-rose-500 text-white text-sm font-bold">🗑️ Hapus Semua Data Lokal</button>
+    </div>
+  </section>
+</main>
+
+<nav class="bottom-nav max-w-lg mx-auto">
+  <a class="nav-item active" onclick="bukaHalaman('beranda')" id="navBtn_beranda"><span class="nav-icon">🏠</span><span>Beranda</span></a>
+  <a class="nav-item" onclick="bukaHalaman('riwayat')" id="navBtn_riwayat"><span class="nav-icon">🧾</span><span>Riwayat</span></a>
+  <a class="nav-item" onclick="bukaHalaman('pengaturan')" id="navBtn_pengaturan"><span class="nav-icon">⚙️</span><span>Atur</span></a>
+</nav>
+
+<!-- Modal Transaksi -->
+<div id="modalTransaksi" class="fixed inset-0 z-50 hidden bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 transform transition-transform translate-y-full sm:translate-y-0" id="modalTransaksiContent">
+    <div class="flex justify-between items-center mb-6">
+      <h2 class="text-lg font-extrabold text-slate-900" id="judulModal">Catat Transaksi</h2>
+      <button onclick="tutupModalTransaksi()" class="text-slate-400 text-2xl font-bold">&times;</button>
+    </div>
+    <form onsubmit="simpanTransaksi(event)" class="space-y-4">
+      <div class="flex bg-slate-100 p-1 rounded-xl">
+        <button type="button" id="btnTipeMasuk" onclick="setTipe('Pemasukan')" class="flex-1 py-2 rounded-lg text-xs font-bold bg-white text-emerald-600 shadow-sm">Pemasukan</button>
+        <button type="button" id="btnTipeKeluar" onclick="setTipe('Pengeluaran')" class="flex-1 py-2 rounded-lg text-xs font-bold text-slate-500">Pengeluaran</button>
+      </div>
+      <input type="hidden" id="inputTipe" value="Pemasukan">
+      <div id="wrapPemilik" class="hidden">
+        <label class="block text-xs font-bold text-slate-600 mb-1">Siapa yang mencatat?</label>
+        <select id="inputPemilik" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold outline-none">
+          <option value="Ayah">Ayah</option><option value="Ibu">Ibu</option>
+          <option value="Anak">Anak</option><option value="Bersama">Bersama</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Nominal (Rp)</label>
+        <input type="text" inputmode="numeric" id="inputNominal" required placeholder="0" oninput="formatRibuan(this)" class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-lg font-extrabold outline-none">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Tanggal</label>
+          <input type="date" id="inputTanggal" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">Kategori</label>
+          <select id="inputKategori" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold outline-none">
+            <option>Makanan & Minuman</option><option>Transportasi</option>
+            <option>Belanja Harian</option><option>Tagihan (Listrik/Air)</option>
+            <option>Gaji / Pemasukan</option><option>Pendidikan</option>
+            <option>Kesehatan</option><option>Hiburan</option><option>Lainnya</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Keterangan</label>
+        <input type="text" id="inputKeterangan" required placeholder="Misal: Beli Bensin" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none">
+      </div>
+      <button type="submit" id="btnSimpanTransaksi" class="w-full py-3.5 rounded-xl bg-orange-500 text-white font-extrabold text-sm mt-2">Simpan Transaksi</button>
+    </form>
+  </div>
+</div>
+
+<script>
+// ===== KONSTANTA =====
+const STORAGE_KEY = 'BUKU_KAS_KELUARGA_V2';
+const SYNC_CONFIG_KEY = 'BUKU_KAS_SYNC_CFG_V1';
+const SYNC_QUEUE_KEY = 'BUKU_KAS_SYNC_QUEUE_V1';
+const DELETED_IDS_KEY = 'BUKU_KAS_DELETED_IDS_V1';
+const TRASH_KEY = 'BUKU_KAS_TRASH_V1';
+const LAST_SYNC_KEY = 'BUKU_KAS_LAST_SYNC';
+const LOCAL_RESET_KEY = 'BUKU_KAS_LOCAL_RESET_AT';
+const DEFAULT_WEBAPP_URL = ''; // <-- opsional, isi URL /exec Anda
+
+// ===== STATE =====
+let state = { listKas: [] };
+let syncConfig = { webAppUrl: '', apiToken: '' };
+let syncQueue = [];
+let pendingDeletedIds = { listKas: [] };
+let trashBin = [];
+let daftarKonflik = [];
+let syncRetryCount = 0;
+let syncRetryTimer = null;
+let lastSyncError = '';
+let isSyncRunning = false;
+let syncDebounceTimer = null;
+let autoSyncTimer = null;
+let localResetAt = 0;
+let currentProfile = 'Semua';
+let pendingConfirmFn = null;
+let toastTimer = null;
+let editingId = null;
+
+// ===== UTIL =====
+function getTodayLocalYMD() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function getWaktuLokal() { return new Date().toISOString(); }
+function formatRupiah(n) { return 'Rp ' + Number(n || 0).toLocaleString('id-ID'); }
+function formatTanggal(tgl) {
+  if (!tgl) return '-';
+  const p = String(tgl).split('-').map(Number);
+  return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+function formatRibuan(input) {
+  const val = String(input.value || '').replace(/\D/g, '');
+  if (val) input.value = Number(val).toLocaleString('id-ID');
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function getStateKosong() { return { listKas: [] }; }
+
+// ===== TOAST =====
+function showToast(msg, tipe) {
+  tipe = tipe || 'success';
+  const box = document.getElementById('toastBox');
+  const content = document.getElementById('toastContent');
+  document.getElementById('toastIcon').textContent = tipe === 'error' ? '⚠️' : '✅';
+  content.className = tipe === 'error'
+    ? 'px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white bg-rose-600 flex items-center gap-2'
+    : 'px-4 py-3 rounded-xl shadow-lg text-sm font-semibold text-white bg-slate-900 flex items-center gap-2';
+  document.getElementById('toastText').textContent = msg;
+  box.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => box.classList.add('hidden'), 3200);
+}
+
+// ===== KONFIRMASI =====
+function bukaModalKonfirmasi(judul, pesan, fn) {
+  document.getElementById('confirmTitle').textContent = judul;
+  document.getElementById('confirmMessage').textContent = pesan;
+  pendingConfirmFn = fn;
+  document.getElementById('confirmModal').classList.remove('hidden');
+  document.getElementById('confirmYesBtn').onclick = function () {
+    if (typeof pendingConfirmFn === 'function') pendingConfirmFn();
+    tutupModalKonfirmasi();
+  };
+}
+function tutupModalKonfirmasi() {
+  document.getElementById('confirmModal').classList.add('hidden');
+  pendingConfirmFn = null;
+}
+
+// ===== PERSISTENCE =====
+function muatState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      state = { listKas: Array.isArray(parsed.listKas) ? parsed.listKas : [] };
+    }
+  } catch (e) { state = getStateKosong(); }
+}
+function simpanState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+// ===== KONFIG SYNC =====
+function muatKonfigurasiSync() {
+  try {
+    const rawCfg = localStorage.getItem(SYNC_CONFIG_KEY);
+    if (rawCfg) {
+      const p = JSON.parse(rawCfg);
+      syncConfig = { webAppUrl: String(p.webAppUrl || '').trim(), apiToken: String(p.apiToken || '').trim() };
+    }
+  } catch (e) { syncConfig = { webAppUrl: '', apiToken: '' }; }
+  try { const q = localStorage.getItem(SYNC_QUEUE_KEY); syncQueue = q ? JSON.parse(q) : []; if (!Array.isArray(syncQueue)) syncQueue = []; } catch (e) { syncQueue = []; }
+  try {
+    const d = localStorage.getItem(DELETED_IDS_KEY);
+    if (d) { const p = JSON.parse(d); pendingDeletedIds = { listKas: Array.isArray(p.listKas) ? p.listKas : [] }; }
+  } catch (e) {}
+  try { const t = localStorage.getItem(TRASH_KEY); trashBin = t ? JSON.parse(t) : []; if (!Array.isArray(trashBin)) trashBin = []; } catch (e) { trashBin = []; }
+  try { const r = localStorage.getItem(LOCAL_RESET_KEY); if (r) localResetAt = parseInt(r, 10) || 0; } catch (e) {}
+  updateStatusSyncUI();
+}
+function simpanTrash() { try { localStorage.setItem(TRASH_KEY, JSON.stringify(trashBin)); } catch (e) {} }
+
+// ===== QUEUE & DELETE =====
+function catatHapus(sheetKey, id) {
+  if (!pendingDeletedIds[sheetKey]) pendingDeletedIds[sheetKey] = [];
+  if (!pendingDeletedIds[sheetKey].includes(id)) pendingDeletedIds[sheetKey].push(id);
+  try { localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(pendingDeletedIds)); } catch (e) {}
+  syncQueue.push({ id: 'DEL-' + Date.now(), aksi: 'hapus-' + sheetKey, detail: { id }, waktu: getWaktuLokal() });
+  try { localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(syncQueue)); } catch (e) {}
+  updateStatusSyncUI();
+  if (navigator.onLine && syncConfig.webAppUrl) {
+    clearTimeout(syncDebounceTimer);
+    syncDebounceTimer = setTimeout(() => jalankanSyncOtomatis(true), 1000);
+  }
+}
+function simpanAntreanSync(aksi, detail) {
+  syncQueue.push({ id: 'SYNC-' + Date.now(), aksi, detail: detail || {}, waktu: getWaktuLokal() });
+  try { localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(syncQueue)); } catch (e) {}
+  updateStatusSyncUI();
+  if (navigator.onLine && syncConfig.webAppUrl) {
+    clearTimeout(syncDebounceTimer);
+    syncDebounceTimer = setTimeout(() => jalankanSyncOtomatis(true), 3000);
+  }
+}
+
+// ===== STATUS UI =====
+function updateStatusSyncUI() {
+  const badgeKonek = document.getElementById('badgeKoneksi');
+  const badgeAntrean = document.getElementById('badgeAntrean');
+  const badgeKonflik = document.getElementById('badgeKonflik');
+  if (badgeKonek) {
+    if (!navigator.onLine) { badgeKonek.textContent = '🔴 Offline'; badgeKonek.className = 'badge-k badge-offline'; }
+    else if (syncConfig.webAppUrl && syncConfig.apiToken) { badgeKonek.textContent = '🟢 Online • Sync'; badgeKonek.className = 'badge-k badge-online'; }
+    else { badgeKonek.textContent = '🔵 Lokal'; badgeKonek.className = 'badge-k badge-local'; }
+  }
+  if (badgeAntrean) {
+    if (syncQueue.length > 0) { badgeAntrean.textContent = '⏳ ' + syncQueue.length + ' Antrean'; badgeAntrean.classList.remove('hidden'); }
+    else badgeAntrean.classList.add('hidden');
+  }
+  if (badgeKonflik) {
+    if (daftarKonflik.length > 0) badgeKonflik.classList.remove('hidden');
+    else badgeKonflik.classList.add('hidden');
+  }
+  const lblAntrean = document.getElementById('labelAntreanCache');
+  const lblWaktu = document.getElementById('labelWaktuSync');
+  if (lblAntrean) {
+    const total = syncQueue.length + Object.values(pendingDeletedIds).flat().length;
+    lblAntrean.textContent = total + ' Data';
+    lblAntrean.className = total > 0 ? 'text-xs font-extrabold text-amber-600' : 'text-xs font-extrabold text-emerald-600';
+  }
+  if (lblWaktu) {
+    const lastSync = localStorage.getItem(LAST_SYNC_KEY);
+    if (lastSync) {
+      const d = new Date(parseInt(lastSync, 10));
+      lblWaktu.textContent = d.toLocaleTimeString('id-ID') + ' - ' + d.toLocaleDateString('id-ID');
+    } else lblWaktu.textContent = 'Belum pernah';
+  }
+  const btnSync = document.getElementById('btnSyncSekarang');
+  if (btnSync) {
+    const connected = !!(syncConfig && syncConfig.webAppUrl && syncConfig.apiToken);
+    if (connected) {
+      btnSync.textContent = '🚫 Lepas Sync';
+      btnSync.className = 'px-3.5 py-3 rounded-xl bg-rose-500 text-white text-xs font-extrabold';
+      btnSync.setAttribute('onclick', 'lepasSync()');
+    } else {
+      btnSync.textContent = '☁️ Sync Sekarang';
+      btnSync.className = 'px-3.5 py-3 rounded-xl bg-orange-500 text-white text-xs font-extrabold';
+      btnSync.setAttribute('onclick', 'handleSyncButton()');
+    }
+  }
+  const statusEl = document.getElementById('statusKoneksi');
+  if (statusEl) {
+    if (syncConfig.webAppUrl && syncConfig.apiToken) {
+      statusEl.textContent = '● Cloud Aktif';
+      statusEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700';
+    } else {
+      statusEl.textContent = '● Lokal';
+      statusEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-500';
+    }
+  }
+}
+
+// ===== MODAL SYNC =====
+function bukaModalSync() {
+  document.getElementById('syncUrlInput').value = syncConfig.webAppUrl || DEFAULT_WEBAPP_URL || '';
+  document.getElementById('syncTokenInput').value = '';
+  document.getElementById('syncConfigModal').classList.remove('hidden');
+}
+function tutupModalSync() { document.getElementById('syncConfigModal').classList.add('hidden'); }
+function handleSyncButton() {
+  if (syncConfig.webAppUrl && syncConfig.apiToken) lepasSync();
+  else bukaModalSync();
+}
+function simpanTokenSync() {
+  const url = document.getElementById('syncUrlInput').value.trim();
+  const token = document.getElementById('syncTokenInput').value.trim();
+  if (!url || token.length < 3) { showToast('URL dan Token wajib diisi.', 'error'); return; }
+  syncConfig = { webAppUrl: url, apiToken: token };
+  try { localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(syncConfig)); } catch (e) {}
+  syncQueue = [];
+  try { localStorage.setItem(SYNC_QUEUE_KEY, '[]'); } catch (e) {}
+  pendingDeletedIds = { listKas: [] };
+  try { localStorage.setItem(DELETED_IDS_KEY, '{}'); } catch (e) {}
+  tutupModalSync();
+  updateStatusSyncUI();
+  showToast('Menarik data dari Spreadsheet...');
+  setTimeout(() => tarikDataDariSheet(false), 400);
+}
+function lepasSync() {
+  bukaModalKonfirmasi('Lepas Sync', 'Putuskan koneksi ke Spreadsheet? Data lokal tetap aman.', function () {
+    syncConfig = { webAppUrl: '', apiToken: '' };
+    try { localStorage.removeItem(SYNC_CONFIG_KEY); } catch (e) {}
+    updateStatusSyncUI();
+    showToast('Koneksi dilepas.');
+  });
+}
+
+// ===== SYNC EKSEKUSI =====
+async function jalankanSyncOtomatis(silent, isForceOverwrite) {
+  silent = silent !== false;
+  updateStatusSyncUI();
+  if (!syncConfig.webAppUrl) { if (!silent) showToast('Atur URL & Token dulu.', 'error'); return; }
+  if (!navigator.onLine) { if (!silent) showToast('Sedang offline.', 'error'); return; }
+  if (isSyncRunning) return;
+  isSyncRunning = true;
+  const sendingDeleted = JSON.parse(JSON.stringify(pendingDeletedIds));
+  try {
+    const resp = await fetch(syncConfig.webAppUrl, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: syncConfig.apiToken, state, deletedIds: sendingDeleted, queue: syncQueue, isForceOverwrite: !!isForceOverwrite })
+    });
+    const hasil = await resp.json().catch(() => ({}));
+    if (!resp.ok || hasil.success === false) throw new Error(hasil.message || ('HTTP ' + resp.status));
+
+    syncRetryCount = 0; lastSyncError = '';
+    clearTimeout(syncRetryTimer); syncRetryTimer = null;
+    localStorage.setItem(LAST_SYNC_KEY, Date.now().toString());
+
+    if (hasil.rejected && hasil.rejected.listKas && hasil.rejected.listKas.length > 0) {
+      hasil.rejected.listKas.forEach(it => daftarKonflik.push({ sheet: 'Kas', id: it.id, localTs: it.localTs, serverTs: it.serverTs }));
+      document.getElementById('badgeKonflik').classList.remove('hidden');
+      showToast('Beberapa data bentrok & ditimpa data terbaru.', 'error');
     }
 
-    window.onload = function() {
-      // Load State
-      const rawState = localStorage.getItem(STORAGE_KEY);
-      if (rawState) state = JSON.parse(rawState);
-      
-      const rawConfig = localStorage.getItem(CONFIG_KEY);
-      if (rawConfig) config = JSON.parse(rawConfig);
+    syncQueue = [];
+    try { localStorage.setItem(SYNC_QUEUE_KEY, '[]'); } catch (e) {}
+    Object.keys(pendingDeletedIds).forEach(k => {
+      pendingDeletedIds[k] = pendingDeletedIds[k].filter(id => !(sendingDeleted[k] || []).includes(id));
+    });
+    try { localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(pendingDeletedIds)); } catch (e) {}
+    updateStatusSyncUI();
+    if (!silent) showToast('Sync berhasil!');
+  } catch (err) {
+    lastSyncError = err.message;
+    syncRetryCount++;
+    if (syncRetryCount >= 3) { clearTimeout(syncRetryTimer); syncRetryTimer = null; }
+    else if (!syncRetryTimer) syncRetryTimer = setTimeout(() => { syncRetryTimer = null; jalankanSyncOtomatis(true); }, 30000);
+    updateStatusSyncUI();
+    if (!silent) showToast('Gagal sync: ' + err.message, 'error');
+  } finally { isSyncRunning = false; }
+}
 
-      // Set tanggal hari ini
-      document.getElementById('inputTanggal').value = new Date().toISOString().split('T')[0];
-      
-      renderSemua();
-    };
-
-    function simpanState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    }
-
-    function gantiProfil(profil) {
-      currentProfile = profil;
-      document.getElementById('labelProfilSaldo').textContent = profil;
-      renderSemua();
-    }
-
-    // ==========================================
-    // RENDER UI
-    // ==========================================
-    function renderSemua() {
-      renderSaldo();
-      renderTransaksiTerakhir();
-      renderRiwayat();
-    }
-
-    function renderSaldo() {
-      let totalMasuk = 0, totalKeluar = 0;
-      let masukBulanIni = 0, keluarBulanIni = 0;
-      
-      const now = new Date();
-      const currentMonth = now.getMonth();
-      const currentYear = now.getFullYear();
-
-      state.listKas.forEach(item => {
-        // Filter berdasarkan profil
-        if (currentProfile !== 'Semua' && item.pemilik !== currentProfile) return;
-
-        if (item.tipe === 'Pemasukan') {
-          totalMasuk += item.nominal;
-        } else {
-          totalKeluar += item.nominal;
-        }
-
-        // Cek bulan ini
-        const itemDate = new Date(item.tanggal);
-        if (itemDate.getMonth() === currentMonth && itemDate.getFullYear() === currentYear) {
-          if (item.tipe === 'Pemasukan') masukBulanIni += item.nominal;
-          else keluarBulanIni += item.nominal;
-        }
-      });
-
-      const saldo = totalMasuk - totalKeluar;
-      document.getElementById('txtSaldo').textContent = formatRupiah(saldo);
-      document.getElementById('txtMasukBulanIni').textContent = formatRupiah(masukBulanIni);
-      document.getElementById('txtKeluarBulanIni').textContent = formatRupiah(keluarBulanIni);
-    }
-
-    function renderTransaksiTerakhir() {
-      const container = document.getElementById('listTransaksiTerakhir');
-      
-      const filtered = state.listKas.filter(item => currentProfile === 'Semua' || item.pemilik === currentProfile);
-      filtered.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
-      
-      const top5 = filtered.slice(0, 5);
-      
-      if (top5.length === 0) {
-        container.innerHTML = '<div class="text-center text-xs text-slate-400 py-4">Belum ada transaksi.</div>';
+async function tarikDataDariSheet(silent) {
+  silent = silent !== false;
+  if (!syncConfig.webAppUrl || !navigator.onLine || isSyncRunning) return;
+  isSyncRunning = true;
+  try {
+    const resp = await fetch(syncConfig.webAppUrl, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: syncConfig.apiToken, action: 'get' })
+    });
+    const textResp = await resp.text();
+    let data; try { data = JSON.parse(textResp); } catch (e) { throw new Error('Respon server tidak valid.'); }
+    if (!resp.ok || data.success === false) throw new Error(data.message || 'Gagal.');
+    if (data.state && typeof data.state === 'object') {
+      const serverEmpty = !data.state.listKas || data.state.listKas.length === 0;
+      const localNotEmpty = state.listKas && state.listKas.length > 0;
+      if (serverEmpty && localNotEmpty) {
+        if (!silent) showToast('Server kosong. Data lokal aman.', 'success');
+        isSyncRunning = false;
+        jalankanSyncOtomatis(true);
         return;
       }
-
-      container.innerHTML = top5.map(item => {
-        const isMasuk = item.tipe === 'Pemasukan';
-        const colorClass = isMasuk ? 'text-emerald-600' : 'text-rose-600';
-        const bgClass = isMasuk ? 'bg-emerald-100' : 'bg-rose-100';
-        const icon = isMasuk ? '⬇️' : '⬆️';
-        const sign = isMasuk ? '+' : '-';
-        
-        return `
-          <div class="bg-white p-3.5 rounded-2xl flex items-center justify-between shadow-sm border border-slate-100">
-            <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl ${bgClass} ${colorClass} flex items-center justify-center text-sm">${icon}</div>
-              <div>
-                <p class="text-xs font-bold text-slate-800">${item.keterangan}</p>
-                <p class="text-[10px] text-slate-400">${item.kategori} • ${formatTanggal(item.tanggal)}</p>
-              </div>
-            </div>
-            <p class="text-xs font-extrabold ${colorClass}">${sign}${formatRupiah(item.nominal)}</p>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function renderRiwayat() {
-      const container = document.getElementById('listRiwayat');
-      
-      const filtered = state.listKas.filter(item => currentProfile === 'Semua' || item.pemilik === currentProfile);
-      filtered.sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
-
-      if (filtered.length === 0) {
-        container.innerHTML = '<div class="text-center text-xs text-slate-400 py-4">Belum ada riwayat.</div>';
-        return;
-      }
-
-      container.innerHTML = filtered.map(item => {
-        const isMasuk = item.tipe === 'Pemasukan';
-        const colorClass = isMasuk ? 'text-emerald-600' : 'text-rose-600';
-        const sign = isMasuk ? '+' : '-';
-        
-        return `
-          <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 relative group overflow-hidden">
-            <div class="flex justify-between items-start mb-2">
-              <div>
-                <p class="text-sm font-bold text-slate-800">${item.keterangan}</p>
-                <p class="text-[10px] text-slate-500 bg-slate-100 inline-block px-2 py-0.5 rounded mt-1">${item.kategori}</p>
-              </div>
-              <p class="text-sm font-extrabold ${colorClass}">${sign}${formatRupiah(item.nominal)}</p>
-            </div>
-            <div class="flex justify-between items-center text-[10px] text-slate-400 mt-2 pt-2 border-t border-slate-50">
-              <span>${formatTanggal(item.tanggal)} • ${item.pemilik}</span>
-              <button onclick="hapusTransaksi('${item.id}')" class="text-rose-500 hover:text-rose-700 font-bold">Hapus</button>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    // ==========================================
-    // MODAL & CRUD
-    // ==========================================
-    function bukaModalTransaksi(tipe) {
-      // Reset Form
-      document.getElementById('inputNominal').value = '';
-      document.getElementById('inputKeterangan').value = '';
-      document.getElementById('inputTanggal').value = new Date().toISOString().split('T')[0];
-      setTipe(tipe);
-
-      // Handle Profil
-      const wrapPemilik = document.getElementById('wrapPemilik');
-      if (currentProfile === 'Semua') {
-        wrapPemilik.classList.remove('hidden');
-        document.getElementById('inputPemilik').value = 'Bersama';
-      } else {
-        wrapPemilik.classList.add('hidden');
-      }
-
-      const modal = document.getElementById('modalTransaksi');
-      modal.classList.remove('hidden');
-      setTimeout(() => {
-        document.getElementById('modalTransaksiContent').classList.remove('translate-y-full');
-      }, 10);
-    }
-
-    function tutupModalTransaksi() {
-      const content = document.getElementById('modalTransaksiContent');
-      content.classList.add('translate-y-full');
-      setTimeout(() => {
-        document.getElementById('modalTransaksi').classList.add('hidden');
-      }, 300);
-    }
-
-    function setTipe(tipe) {
-      document.getElementById('inputTipe').value = tipe;
-      const btnMasuk = document.getElementById('btnTipeMasuk');
-      const btnKeluar = document.getElementById('btnTipeKeluar');
-      
-      if (tipe === 'Pemasukan') {
-        btnMasuk.className = 'flex-1 py-2 rounded-lg text-xs font-bold bg-white text-emerald-600 shadow-sm transition';
-        btnKeluar.className = 'flex-1 py-2 rounded-lg text-xs font-bold text-slate-500 transition';
-      } else {
-        btnKeluar.className = 'flex-1 py-2 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-sm transition';
-        btnMasuk.className = 'flex-1 py-2 rounded-lg text-xs font-bold text-slate-500 transition';
-      }
-    }
-
-    function simpanTransaksi(e) {
-      e.preventDefault();
-      
-      const tipe = document.getElementById('inputTipe').value;
-      const nominalStr = document.getElementById('inputNominal').value.replace(/\D/g, '');
-      const nominal = parseInt(nominalStr, 10) || 0;
-      const tanggal = document.getElementById('inputTanggal').value;
-      const kategori = document.getElementById('inputKategori').value;
-      const keterangan = document.getElementById('inputKeterangan').value;
-      
-      let pemilik = currentProfile;
-      if (currentProfile === 'Semua') pemilik = document.getElementById('inputPemilik').value;
-
-      if (nominal <= 0) return alert('Nominal tidak boleh kosong!');
-
-      const newData = {
-        id: 'KAS-' + Date.now(),
-        tipe, nominal, tanggal, kategori, keterangan, pemilik,
-        updatedAt: new Date().toISOString()
-      };
-
-      state.listKas.push(newData);
+      state = { listKas: Array.isArray(data.state.listKas) ? data.state.listKas : [] };
       simpanState();
+      localStorage.setItem(LAST_SYNC_KEY, Date.now().toString());
       renderSemua();
-      tutupModalTransaksi();
+      if (!silent) showToast('Data terbaru berhasil ditarik!');
     }
-
-    function hapusTransaksi(id) {
-      if (!confirm('Hapus transaksi ini?')) return;
-      state.listKas = state.listKas.filter(item => item.id !== id);
-      simpanState();
-      renderSemua();
+  } catch (err) {
+    if (!silent) showToast('Gagal tarik: ' + err.message, 'error');
+    if (err.message.includes('Token API tidak valid')) {
+      syncConfig = { webAppUrl: '', apiToken: '' };
+      try { localStorage.removeItem(SYNC_CONFIG_KEY); } catch (e) {}
+      updateStatusSyncUI();
     }
+  } finally { isSyncRunning = false; }
+}
 
-    function hapusSemuaData() {
-      if (!confirm('Hapus SEMUA data kas di HP ini? (Data di Spreadsheet tidak terhapus)')) return;
-      state.listKas = [];
-      simpanState();
-      renderSemua();
+function sinkronAwal() {
+  if (!navigator.onLine || !syncConfig.webAppUrl) return;
+  if (localResetAt > 0 && (Date.now() - localResetAt) < 24 * 60 * 60 * 1000) return;
+  if (syncQueue.length > 0 || Object.values(pendingDeletedIds).flat().length > 0) jalankanSyncOtomatis(true);
+  else tarikDataDariSheet(true);
+}
+
+function paksaTarikDataServer() {
+  if (!syncConfig.webAppUrl) { showToast('Belum terhubung.', 'error'); return; }
+  bukaModalKonfirmasi('Paksa Tarik Data', 'Antrean lokal akan DIHAPUS dan diganti data dari Spreadsheet. Lanjutkan?', function () {
+    localResetAt = Date.now();
+    try { localStorage.setItem(LOCAL_RESET_KEY, localResetAt.toString()); } catch (e) {}
+    syncQueue = [];
+    pendingDeletedIds = { listKas: [] };
+    state = getStateKosong();
+    try { localStorage.setItem(SYNC_QUEUE_KEY, '[]'); localStorage.setItem(DELETED_IDS_KEY, '{}'); simpanState(); } catch (e) {}
+    updateStatusSyncUI(); renderSemua();
+    showToast('Menarik data terbaru...'); tarikDataDariSheet(false);
+  });
+}
+
+// ===== KONFLIK =====
+function bukaModalKonflik() {
+  if (daftarKonflik.length === 0) return;
+  const tbody = document.getElementById('tbodyKonflikData');
+  tbody.innerHTML = daftarKonflik.map((k, idx) => {
+    const item = state.listKas.find(x => x.id === k.id) || {};
+    const pw = ts => ts ? (ts.includes('T') ? new Date(ts) : new Date(ts.replace(' ', 'T'))) : new Date();
+    const diffMin = Math.floor(Math.abs(pw(k.serverTs) - pw(k.localTs)) / 60000);
+    const selisih = diffMin < 60 ? diffMin + 'm' : diffMin < 1440 ? Math.floor(diffMin / 60) + 'j' : Math.floor(diffMin / 1440) + 'h';
+    return '<tr class="hover:bg-slate-50">' +
+      '<td class="px-3 py-2"><div class="font-bold text-slate-800">' + esc(item.keterangan || k.id) + '</div><div class="text-[9px] text-slate-400">' + esc(item.tipe || '') + '</div></td>' +
+      '<td class="px-3 py-2 text-center">' + esc(item.tanggal || '-') + '</td>' +
+      '<td class="px-3 py-2 text-right font-bold text-amber-700">' + formatRupiah(item.nominal || 0) + '</td>' +
+      '<td class="px-3 py-2 text-center font-extrabold text-rose-600">' + selisih + '</td>' +
+      '<td class="px-3 py-2 text-center"><div class="flex justify-center gap-1">' +
+      '<button type="button" onclick="aksiKonflik(' + idx + ',\'abaikan\')" class="px-2 py-1 rounded bg-slate-100 text-slate-600 font-bold text-[10px]">Abaikan</button>' +
+      '<button type="button" onclick="aksiKonflik(' + idx + ',\'timpa\')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 font-bold text-[10px]">Timpa</button>' +
+      '</div></td></tr>';
+  }).join('');
+  document.getElementById('modalKonflikData').classList.remove('hidden');
+}
+function tutupModalKonflik() { document.getElementById('modalKonflikData').classList.add('hidden'); }
+function aksiKonflik(idx, aksi) {
+  const k = daftarKonflik[idx];
+  if (!k) return;
+  if (aksi === 'abaikan') { daftarKonflik.splice(idx, 1); showToast('Data lokal diabaikan.'); }
+  else if (aksi === 'timpa') {
+    const it = state.listKas.find(x => x.id === k.id);
+    if (it) it.updatedAt = getWaktuLokal();
+    simpanState(); daftarKonflik.splice(idx, 1);
+    showToast('Data disiapkan untuk ditimpa.'); jalankanSyncOtomatis(false, true);
+  }
+  if (daftarKonflik.length > 0) bukaModalKonflik();
+  else { tutupModalKonflik(); document.getElementById('badgeKonflik').classList.add('hidden'); }
+}
+function abaikanSemuaKonflik() {
+  daftarKonflik = []; tutupModalKonflik();
+  document.getElementById('badgeKonflik').classList.add('hidden');
+  showToast('Konflik diabaikan. Menarik data server...');
+  tarikDataDariSheet(false);
+}
+function timpaSemuaKonflik() {
+  const now = getWaktuLokal();
+  daftarKonflik.forEach(k => { const it = state.listKas.find(x => x.id === k.id); if (it) it.updatedAt = now; });
+  simpanState(); daftarKonflik = []; tutupModalKonflik();
+  document.getElementById('badgeKonflik').classList.add('hidden');
+  showToast('Memaksa timpa SEMUA data...'); jalankanSyncOtomatis(false, true);
+}
+
+// ===== TRASH =====
+function bukaModalTrash() {
+  const c = document.getElementById('trashListContainer');
+  if (trashBin.length === 0) c.innerHTML = '<div class="text-xs text-slate-400 py-6 text-center">Tong sampah kosong.</div>';
+  else c.innerHTML = trashBin.map((t, i) =>
+    '<div class="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-slate-50">' +
+    '<div><div class="text-xs font-bold text-slate-800">' + esc(t.data.keterangan || 'Data') + '</div>' +
+    '<div class="text-[10px] text-slate-500">' + esc(t.data.tipe || '') + ' • ' + formatRupiah(t.data.nominal || 0) + '</div></div>' +
+    '<button type="button" onclick="pulihkanDariTrash(' + i + ')" class="px-3 py-1.5 rounded-lg bg-emerald-100 text-emerald-800 font-bold text-xs">Pulihkan</button></div>'
+  ).join('');
+  document.getElementById('trashModal').classList.remove('hidden');
+}
+function tutupModalTrash() { document.getElementById('trashModal').classList.add('hidden'); }
+function pulihkanDariTrash(idx) {
+  const t = trashBin[idx];
+  if (!t) return;
+  state.listKas.push(t.data); simpanState();
+  if (pendingDeletedIds.listKas) {
+    pendingDeletedIds.listKas = pendingDeletedIds.listKas.filter(id => id !== t.data.id);
+    try { localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(pendingDeletedIds)); } catch (e) {}
+  }
+  trashBin.splice(idx, 1); simpanTrash(); renderSemua(); tutupModalTrash();
+  simpanAntreanSync('restore', { id: t.data.id });
+  showToast('Data berhasil dikembalikan!');
+}
+
+// ===== AUTO SYNC =====
+function mulaiAutoSyncBerkala() {
+  if (autoSyncTimer) clearInterval(autoSyncTimer);
+  autoSyncTimer = setInterval(function () {
+    if (localResetAt > 0 && (Date.now() - localResetAt) < 24 * 60 * 60 * 1000) return;
+    if (navigator.onLine && syncConfig.webAppUrl && !isSyncRunning && syncQueue.length === 0) tarikDataDariSheet(true);
+  }, 60000);
+}
+
+// ===== NAVIGASI =====
+function bukaHalaman(nama) {
+  document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active'));
+  document.getElementById('page-' + nama).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  const btn = document.getElementById('navBtn_' + nama);
+  if (btn) btn.classList.add('active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function gantiProfil(p) {
+  currentProfile = p;
+  document.getElementById('labelProfilSaldo').textContent = p;
+  renderSemua();
+}
+
+// ===== RENDER =====
+function renderSemua() {
+  renderSaldo(); renderTransaksiTerakhir(); renderRiwayat(); updateStatusSyncUI();
+}
+function renderSaldo() {
+  let m = 0, k = 0, mb = 0, kb = 0;
+  const now = new Date();
+  state.listKas.forEach(item => {
+    if (currentProfile !== 'Semua' && item.pemilik !== currentProfile) return;
+    if (item.tipe === 'Pemasukan') m += Number(item.nominal) || 0;
+    else k += Number(item.nominal) || 0;
+    const d = new Date(item.tanggal);
+    if (d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear()) {
+      if (item.tipe === 'Pemasukan') mb += Number(item.nominal) || 0;
+      else kb += Number(item.nominal) || 0;
     }
+  });
+  document.getElementById('txtSaldo').textContent = formatRupiah(m - k);
+  document.getElementById('txtMasukBulanIni').textContent = formatRupiah(mb);
+  document.getElementById('txtKeluarBulanIni').textContent = formatRupiah(kb);
+}
+function renderTransaksiTerakhir() {
+  const c = document.getElementById('listTransaksiTerakhir');
+  const f = state.listKas.filter(i => currentProfile === 'Semua' || i.pemilik === currentProfile);
+  f.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+  const top = f.slice(0, 5);
+  if (top.length === 0) { c.innerHTML = '<div class="text-center text-xs text-slate-400 py-4">Belum ada transaksi.</div>'; return; }
+  c.innerHTML = top.map(item => {
+    const masuk = item.tipe === 'Pemasukan';
+    const cc = masuk ? 'text-emerald-600' : 'text-rose-600';
+    const bg = masuk ? 'bg-emerald-100' : 'bg-rose-100';
+    return '<div class="bg-white p-3.5 rounded-2xl flex items-center justify-between shadow-sm border border-slate-100">' +
+      '<div class="flex items-center gap-3"><div class="w-10 h-10 rounded-xl ' + bg + ' ' + cc + ' flex items-center justify-center text-sm">' + (masuk ? '⬇️' : '⬆️') + '</div>' +
+      '<div><p class="text-xs font-bold text-slate-800">' + esc(item.keterangan) + '</p>' +
+      '<p class="text-[10px] text-slate-400">' + esc(item.kategori) + ' • ' + formatTanggal(item.tanggal) + '</p></div></div>' +
+      '<p class="text-xs font-extrabold ' + cc + '">' + (masuk ? '+' : '-') + formatRupiah(item.nominal) + '</p></div>';
+  }).join('');
+}
+function renderRiwayat() {
+  const c = document.getElementById('listRiwayat');
+  const kw = (document.getElementById('cariRiwayat')?.value || '').toLowerCase();
+  const f = state.listKas.filter(item => {
+    if (currentProfile !== 'Semua' && item.pemilik !== currentProfile) return false;
+    if (kw && !item.keterangan.toLowerCase().includes(kw) && !(item.kategori || '').toLowerCase().includes(kw)) return false;
+    return true;
+  });
+  f.sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
+  if (f.length === 0) { c.innerHTML = '<div class="text-center text-xs text-slate-400 py-4">Belum ada riwayat.</div>'; return; }
+  c.innerHTML = f.map(item => {
+    const masuk = item.tipe === 'Pemasukan';
+    const cc = masuk ? 'text-emerald-600' : 'text-rose-600';
+    return '<div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">' +
+      '<div class="flex justify-between items-start mb-2"><div><p class="text-sm font-bold text-slate-800">' + esc(item.keterangan) + '</p>' +
+      '<p class="text-[10px] text-slate-500 bg-slate-100 inline-block px-2 py-0.5 rounded mt-1">' + esc(item.kategori) + '</p></div>' +
+      '<p class="text-sm font-extrabold ' + cc + '">' + (masuk ? '+' : '-') + formatRupiah(item.nominal) + '</p></div>' +
+      '<div class="flex justify-between items-center text-[10px] text-slate-400 mt-2 pt-2 border-t border-slate-50">' +
+      '<span>' + formatTanggal(item.tanggal) + ' • ' + esc(item.pemilik) + '</span>' +
+      '<div class="flex gap-2"><button onclick="editTransaksi(\'' + item.id + '\')" class="text-blue-500 font-bold">Edit</button>' +
+      '<button onclick="hapusTransaksi(\'' + item.id + '\')" class="text-rose-500 font-bold">Hapus</button></div></div></div>';
+  }).join('');
+}
 
-    // ==========================================
-    // UTILS & SINKRONISASI
-    // ==========================================
-    function formatRupiah(angka) {
-      return 'Rp ' + Number(angka).toLocaleString('id-ID');
-    }
+// ===== MODAL TRANSAKSI =====
+function bukaModalTransaksi(tipe) {
+  editingId = null;
+  document.getElementById('judulModal').textContent = 'Catat Transaksi';
+  document.getElementById('btnSimpanTransaksi').textContent = 'Simpan Transaksi';
+  document.getElementById('inputNominal').value = '';
+  document.getElementById('inputKeterangan').value = '';
+  document.getElementById('inputTanggal').value = getTodayLocalYMD();
+  setTipe(tipe);
+  const wp = document.getElementById('wrapPemilik');
+  if (currentProfile === 'Semua') { wp.classList.remove('hidden'); document.getElementById('inputPemilik').value = 'Bersama'; }
+  else wp.classList.add('hidden');
+  document.getElementById('modalTransaksi').classList.remove('hidden');
+  setTimeout(() => document.getElementById('modalTransaksiContent').classList.remove('translate-y-full'), 10);
+}
+function editTransaksi(id) {
+  const item = state.listKas.find(x => x.id === id);
+  if (!item) return;
+  editingId = id;
+  document.getElementById('judulModal').textContent = 'Edit Transaksi';
+  document.getElementById('btnSimpanTransaksi').textContent = 'Update Transaksi';
+  setTipe(item.tipe);
+  document.getElementById('inputNominal').value = Number(item.nominal).toLocaleString('id-ID');
+  document.getElementById('inputTanggal').value = item.tanggal;
+  document.getElementById('inputKategori').value = item.kategori;
+  document.getElementById('inputKeterangan').value = item.keterangan;
+  document.getElementById('wrapPemilik').classList.remove('hidden');
+  document.getElementById('inputPemilik').value = item.pemilik || 'Bersama';
+  document.getElementById('modalTransaksi').classList.remove('hidden');
+  setTimeout(() => document.getElementById('modalTransaksiContent').classList.remove('translate-y-full'), 10);
+}
+function tutupModalTransaksi() {
+  document.getElementById('modalTransaksiContent').classList.add('translate-y-full');
+  setTimeout(() => document.getElementById('modalTransaksi').classList.add('hidden'), 300);
+}
+function setTipe(tipe) {
+  document.getElementById('inputTipe').value = tipe;
+  const a = document.getElementById('btnTipeMasuk'), b = document.getElementById('btnTipeKeluar');
+  if (tipe === 'Pemasukan') {
+    a.className = 'flex-1 py-2 rounded-lg text-xs font-bold bg-white text-emerald-600 shadow-sm';
+    b.className = 'flex-1 py-2 rounded-lg text-xs font-bold text-slate-500';
+  } else {
+    b.className = 'flex-1 py-2 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-sm';
+    a.className = 'flex-1 py-2 rounded-lg text-xs font-bold text-slate-500';
+  }
+}
+function simpanTransaksi(e) {
+  e.preventDefault();
+  const tipe = document.getElementById('inputTipe').value;
+  const nominal = parseInt(document.getElementById('inputNominal').value.replace(/\D/g, ''), 10) || 0;
+  const tanggal = document.getElementById('inputTanggal').value;
+  const kategori = document.getElementById('inputKategori').value;
+  const keterangan = document.getElementById('inputKeterangan').value.trim();
+  const pemilik = currentProfile === 'Semua' ? document.getElementById('inputPemilik').value : currentProfile;
+  if (nominal <= 0 || !keterangan) { showToast('Nominal & keterangan wajib.', 'error'); return; }
 
-    function formatTanggal(tgl) {
-      const d = new Date(tgl);
-      return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-    }
+  const now = getWaktuLokal();
+  const jam = new Date().toTimeString().slice(0, 5);
 
-    function formatRibuan(input) {
-      let val = input.value.replace(/\D/g, '');
-      if (val) input.value = Number(val).toLocaleString('id-ID');
-    }
+  if (editingId) {
+    const it = state.listKas.find(x => x.id === editingId);
+    if (it) { it.tipe = tipe; it.nominal = nominal; it.tanggal = tanggal; it.kategori = kategori; it.keterangan = keterangan; it.pemilik = pemilik; it.updatedAt = now; }
+    showToast('Transaksi diperbarui.');
+  } else {
+    state.listKas.push({ id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), tipe, nominal, tanggal, jam, kategori, keterangan, pemilik, updatedAt: now });
+    showToast('Transaksi tersimpan.');
+  }
+  simpanState();
+  simpanAntreanSync(editingId ? 'editKas' : 'tambahKas', { id: editingId || '' });
+  editingId = null;
+  renderSemua(); tutupModalTransaksi();
+}
 
-    async function sinkronisasiData() {
-      if (!config.webAppUrl) {
-        const url = prompt("Masukkan URL Web App Google Apps Script:");
-        if (!url) return;
-        config.webAppUrl = url;
-        localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
-      }
+function hapusTransaksi(id) {
+  const item = state.listKas.find(x => x.id === id);
+  if (!item) return;
+  bukaModalKonfirmasi('Hapus Transaksi', 'Hapus "' + item.keterangan + '" (' + formatRupiah(item.nominal) + ')?', function () {
+    trashBin.push({ sheetKey: 'listKas', data: item, deletedAt: getWaktuLokal() });
+    simpanTrash();
+    state.listKas = state.listKas.filter(x => x.id !== id);
+    catatHapus('listKas', id);
+    simpanState(); renderSemua(); showToast('Transaksi dihapus.');
+  });
+}
 
-      try {
-        const resp = await fetch(config.webAppUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ token: config.apiToken, state: state })
-        });
-        
-        const hasil = await resp.json();
-        if (hasil.success) {
-          alert('✅ Data berhasil disinkronkan ke Spreadsheet!');
-        } else {
-          alert('❌ Gagal: ' + hasil.message);
-        }
-      } catch (err) {
-        alert('❌ Koneksi gagal: ' + err.message);
-      }
-    }
-    
-  </script>
+function konfirmasiKosongkanSemua() {
+  bukaModalKonfirmasi('Kosongkan Data Lokal', 'Data lokal akan dihapus dan diganti dari Spreadsheet. Data di Sheet TIDAK terhapus. Lanjutkan?', function () {
+    state = getStateKosong(); simpanState();
+    syncQueue = []; pendingDeletedIds = { listKas: [] };
+    try { localStorage.setItem(SYNC_QUEUE_KEY, '[]'); localStorage.setItem(DELETED_IDS_KEY, '{}'); } catch (e) {}
+    localResetAt = 0; try { localStorage.removeItem(LOCAL_RESET_KEY); } catch (e) {}
+    updateStatusSyncUI(); renderSemua();
+    showToast('Data lokal dikosongkan. Menarik dari Sheet...');
+    tarikDataDariSheet(false);
+  });
+}
+
+// ===== INIT =====
+window.onload = function () {
+  muatState();
+  muatKonfigurasiSync();
+  document.getElementById('inputTanggal').value = getTodayLocalYMD();
+  renderSemua();
+  sinkronAwal();
+  mulaiAutoSyncBerkala();
+};
+window.addEventListener('online', function () { updateStatusSyncUI(); if (syncConfig.webAppUrl) sinkronAwal(); });
+window.addEventListener('offline', function () { updateStatusSyncUI(); });
+</script>
 </body>
 </html>
