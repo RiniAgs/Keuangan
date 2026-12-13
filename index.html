@@ -162,7 +162,8 @@
 
 <main class="px-5 max-w-lg mx-auto">
   
-  <!-- Filter Periode -->
+  <!-- Filter Periode (Dibungkus div agar bisa disembunyikan) -->
+  <div id="globalFilterContainer">
   <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm mb-4">
     <div class="flex flex-col gap-3">
       <div class="flex items-center justify-between">
@@ -212,6 +213,7 @@
       
     </div>
   </div>
+  </div> <!-- End of globalFilterContainer -->
 
   <!-- BERANDA -->
   <section id="page-beranda" class="page-section active">
@@ -932,7 +934,11 @@ async function tarikDataDariSheet(silent) {
         jalankanSyncOtomatis(true);
         return;
       }
-      state = { listKas: Array.isArray(data.state.listKas) ? data.state.listKas : [] };
+      // PERBAIKAN: Jangan hapus tagihanList!
+      state = { 
+        listKas: Array.isArray(data.state.listKas) ? data.state.listKas : [],
+        tagihanList: Array.isArray(data.state.tagihanList) ? data.state.tagihanList : []
+      };
       simpanState();
       localStorage.setItem(LAST_SYNC_KEY, Date.now().toString());
       renderSemua();
@@ -1059,6 +1065,16 @@ function mulaiAutoSyncBerkala() {
 function bukaHalaman(nama) {
   document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active'));
   document.getElementById('page-' + nama).classList.add('active');
+
+  // Sembunyikan filter global saat di halaman Tagihan atau Statistik
+  const filterContainer = document.getElementById('globalFilterContainer');
+  if (filterContainer) {
+    if (nama === 'tagihan') {
+      filterContainer.classList.add('hidden');
+    } else {
+      filterContainer.classList.remove('hidden');
+    }
+  }
   document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
   const btn = document.getElementById('navBtn_' + nama);
   if (btn) btn.classList.add('active');
@@ -1087,6 +1103,8 @@ function gantiProfil(p) {
 function renderSemua() {
   renderSaldo(); renderTransaksiTerakhir(); renderRiwayat(); updateStatusSyncUI();
   renderStatistik();
+  renderTagihan(); // <-- Tambahan agar Tagihan selalu dirender
+  updateDropdownKategori(); // <-- Update dropdown kategori
 }
 function renderSaldo() {
   const rentang = getRentangPeriodeKas();
@@ -1398,10 +1416,6 @@ function renderStatistik() {
     }
   });
 }
-
-  // Panggil update notifikasi setiap kali render tagihan
-  updateNotifTagihan();
-
 
 // ===== FILTER TIPE & KATEGORI =====
 function setFilterTipe(val) {
