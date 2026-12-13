@@ -2402,7 +2402,6 @@ function renderTagihan() {
   
   if (!state.tagihanList) state.tagihanList = [];
   
-  // 1. ISI DROPDOWN NAMA OTOMATIS
   const selNama = document.getElementById('filterNamaTagihan');
   if (selNama) {
     const currentVal = selNama.value;
@@ -2415,7 +2414,6 @@ function renderTagihan() {
     });
     selNama.innerHTML = html;
     
-    // Kembalikan pilihan user jika masih ada
     if (Array.from(namaSet).includes(currentVal) || currentVal === 'semua') {
       selNama.value = currentVal;
     } else {
@@ -2423,14 +2421,12 @@ function renderTagihan() {
     }
   }
 
-  // 2. AMBIL NILAI FILTER
   const fTipe = document.getElementById('filterTipeTagihan')?.value || 'semua';
   const fNama = document.getElementById('filterNamaTagihan')?.value || 'semua';
   const fJenisTgl = document.getElementById('filterJenisTanggal')?.value || 'jatuhTempo';
   const fMulai = document.getElementById('filterTglMulai')?.value || '';
   const fAkhir = document.getElementById('filterTglAkhir')?.value || '';
 
-  // 3. FILTER DATA
   let filtered = state.tagihanList.filter(item => {
     if (fTipe !== 'semua' && item.tipe !== fTipe) return false;
     if (fNama !== 'semua' && item.nama !== fNama) return false;
@@ -2444,10 +2440,10 @@ function renderTagihan() {
 
   if (filtered.length === 0) {
     c.innerHTML = '<div class="text-center text-xs text-slate-400 py-6">Tidak ada tagihan yang cocok dengan filter.</div>';
+    if (typeof updateNotifTagihan === 'function') updateNotifTagihan();
     return;
   }
   
-  // 4. URUTKAN & RENDER
   const sorted = [...filtered].sort((a, b) => {
     if (a.status !== b.status) return a.status === 'Belum Lunas' ? -1 : 1;
     return (a.jatuhTempo || '').localeCompare(b.jatuhTempo || '');
@@ -2497,7 +2493,6 @@ function renderTagihan() {
     `;
   }).join('');
   
-  // Panggil update notifikasi
   if (typeof updateNotifTagihan === 'function') updateNotifTagihan();
 }
 
