@@ -1849,7 +1849,6 @@ function prosesJawabanWizard(teks) {
     cekKelengkapanData(kasWizard.data, kasWizard.data.listData, kasWizard.data.sumber);
     
   } else if (kasWizard.step === 'ASK_TEMPO') {
-    // Coba parsing tanggal sederhana
     let tgl = getTodayLocalYMD();
     let inputTgl = input.toLowerCase();
     
