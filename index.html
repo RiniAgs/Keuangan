@@ -271,6 +271,11 @@
 
   <!-- PENGATURAN -->
   <section id="page-pengaturan" class="page-section">
+    <!-- Tombol Panduan -->
+    <button type="button" onclick="bukaModalPanduanKas()" class="w-full py-3.5 rounded-2xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-sm font-extrabold transition shadow-sm mb-4 flex items-center justify-center gap-2">
+      <span>📖</span> Buka Buku Panduan Aplikasi
+    </button>
+
     <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
       <div class="flex justify-between items-center mb-4">
         <h3 class="text-sm font-extrabold text-slate-800">Sinkronisasi Cloud</h3>
@@ -330,7 +335,22 @@
         <h2 class="text-lg font-extrabold text-slate-900">🤖 Asisten Kas</h2>
         <p class="text-[10px] text-slate-500">Bicara atau ketik transaksi Anda.</p>
       </div>
-      <button onclick="tutupModalVoiceKas()" class="text-slate-400 text-2xl font-bold">&times;</button>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="toggleHintVoiceKas()" class="text-orange-500 hover:text-orange-700 text-lg font-bold" title="Panduan Suara">ℹ️</button>
+        <button onclick="tutupModalVoiceKas()" class="text-slate-400 text-2xl font-bold">&times;</button>
+      </div>
+    </div>
+
+    <!-- Kotak Hint Suara -->
+    <div id="voiceHintKasBox" class="hidden shrink-0 bg-blue-50 border border-blue-100 rounded-xl p-3 mb-3 text-[11px] text-blue-800 leading-relaxed max-h-48 overflow-y-auto space-y-2">
+      <strong class="block mb-1 text-xs text-blue-900 border-b border-blue-200 pb-1">Contoh Perintah Suara / Teks:</strong>
+      <ul class="list-disc pl-4 space-y-1">
+        <li><strong>Pengeluaran:</strong> <em>"Pengeluaran 50 ribu buat bensin"</em></li>
+        <li><strong>Pemasukan:</strong> <em>"Pemasukan gaji 5 juta"</em></li>
+        <li><strong>Jajan/Makan:</strong> <em>"Beli makan siang 25rb"</em></li>
+        <li><strong>Belanja Harian:</strong> <em>"Bayar listrik 300 ribu"</em></li>
+      </ul>
+      <p class="mt-2 text-[10px] italic text-blue-600">*Sistem akan otomatis memilih Kategori (Transportasi/Makanan/Tagihan) berdasarkan kata kunci yang Anda sebutkan.</p>
     </div>
 
     <!-- Chat Area -->
@@ -354,7 +374,10 @@
     <!-- Area Suara -->
     <div id="areaVoiceKas" class="shrink-0 flex flex-col items-center pb-2">
       <span id="statusVoiceKas" class="text-[10px] font-bold text-slate-500 mb-3">Tekan Mic untuk mulai bicara</span>
-      <button id="btnMicKas" type="button" onclick="toggleMicKas()" class="w-16 h-16 rounded-full bg-orange-500 text-white flex items-center justify-center text-3xl shadow-lg transition active:scale-95 border-4 border-white">🎤</button>
+      <div class="flex items-center gap-4">
+        <button id="btnKonfirmasiKas" type="button" onclick="eksekusiKonfirmasiKas()" class="hidden px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold shadow-md">✅ Simpan</button>
+        <button id="btnMicKas" type="button" onclick="toggleMicKas()" class="w-16 h-16 rounded-full bg-orange-500 text-white flex items-center justify-center text-3xl shadow-lg transition active:scale-95 border-4 border-white">🎤</button>
+      </div>
     </div>
 
     <!-- Area Teks -->
@@ -362,6 +385,63 @@
       <div class="flex gap-2">
         <input type="text" id="inputTeksKas" placeholder="Misal: beli bensin 50rb..." class="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:border-orange-500 outline-none" onkeydown="if(event.key === 'Enter') kirimTeksKas()">
         <button type="button" onclick="kirimTeksKas()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-white text-xs font-bold">Kirim</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Buku Panduan -->
+<div id="modalPanduanKas" class="fixed inset-0 z-[60] hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-6 h-[90vh] sm:h-auto sm:max-h-[85vh] flex flex-col transition-transform translate-y-full sm:translate-y-0" id="modalPanduanKasContent">
+    <div class="flex justify-between items-center mb-4 shrink-0">
+      <h2 class="text-lg font-extrabold text-slate-900">📖 Buku Panduan Buku Kas</h2>
+      <button onclick="tutupModalPanduanKas()" class="text-slate-400 text-2xl font-bold">&times;</button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto pr-1 space-y-4">
+      <!-- Langkah 1 -->
+      <div class="flex gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <div class="w-6 h-6 shrink-0 bg-orange-500 text-white rounded-full flex items-center justify-center text-xs font-bold">1</div>
+        <div>
+          <h4 class="text-xs font-extrabold text-slate-800 mb-1">Mencatat Transaksi</h4>
+          <p class="text-[11px] text-slate-600">Di halaman <b>Beranda</b>, klik tombol <b>Pemasukan</b> (hijau) atau <b>Pengeluaran</b> (merah). Masukkan nominal, pilih kategori, dan isi keterangan. Data akan langsung tersimpan.</p>
+        </div>
+      </div>
+
+      <!-- Langkah 2 -->
+      <div class="flex gap-3 bg-amber-50 p-3 rounded-xl border border-amber-200">
+        <div class="w-6 h-6 shrink-0 bg-amber-500 text-white rounded-full flex items-center justify-center text-xs font-bold">2</div>
+        <div>
+          <h4 class="text-xs font-extrabold text-slate-800 mb-1">Asisten Suara (NLP)</h4>
+          <p class="text-[11px] text-slate-600">Klik ikon <b>🎤 (Mic)</b> di pojok kanan bawah. Anda bisa langsung bicara (misal: <i>"Beli bensin 50rb"</i>). Sistem akan otomatis mengisi form transaksi untuk Anda.</p>
+        </div>
+      </div>
+
+      <!-- Langkah 3 -->
+      <div class="flex gap-3 bg-blue-50 p-3 rounded-xl border border-blue-200">
+        <div class="w-6 h-6 shrink-0 bg-blue-500 text-white rounded-full flex items-center justify-center text-xs font-bold">3</div>
+        <div>
+          <h4 class="text-xs font-extrabold text-slate-800 mb-1">Filter Periode Laporan</h4>
+          <p class="text-[11px] text-slate-600">Di bagian atas Beranda, ada pilihan <b>Periode Rekap</b>. Anda bisa melihat laporan Harian, Mingguan, Bulanan, atau Pilih Tanggal Sendiri. Laporan di Beranda dan Statistik akan otomatis menyesuaikan.</p>
+        </div>
+      </div>
+
+      <!-- Langkah 4 -->
+      <div class="flex gap-3 bg-emerald-50 p-3 rounded-xl border border-emerald-200">
+        <div class="w-6 h-6 shrink-0 bg-emerald-500 text-white rounded-full flex items-center justify-center text-xs font-bold">4</div>
+        <div>
+          <h4 class="text-xs font-extrabold text-slate-800 mb-1">Anggaran & Traffic Light</h4>
+          <p class="text-[11px] text-slate-600">Buka menu <b>Atur</b>, isi <b>Anggaran Bulanan</b>. Saat pengeluaran Anda kurang dari 50%, indikator berwarna <b>Hijau</b> (Aman). 50-80% berwarna <b>Kuning</b> (Waspada). Lebih dari 80% berwarna <b>Merah</b> (Kritis).</p>
+        </div>
+      </div>
+
+      <!-- Langkah 5 -->
+      <div class="flex gap-3 bg-purple-50 p-3 rounded-xl border border-purple-200">
+        <div class="w-6 h-6 shrink-0 bg-purple-500 text-white rounded-full flex items-center justify-center text-xs font-bold">5</div>
+        <div>
+          <h4 class="text-xs font-extrabold text-slate-800 mb-1">Sinkronisasi Google Sheets</h4>
+          <p class="text-[11px] text-slate-600">Buka menu <b>Atur</b>, klik <b>Sync Sekarang</b>. Masukkan Token API. Data Anda akan otomatis dikirim ke Spreadsheet (jika ada internet) dan dicadangkan secara offline (jika tidak ada internet).</p>
+        </div>
       </div>
     </div>
   </div>
@@ -945,14 +1025,31 @@ function renderRiwayat() {
   c.innerHTML = f.map(item => {
     const masuk = item.tipe === 'Pemasukan';
     const cc = masuk ? 'text-emerald-600' : 'text-rose-600';
-    return '<div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">' +
-      '<div class="flex justify-between items-start mb-2"><div><p class="text-sm font-bold text-slate-800">' + esc(item.keterangan) + '</p>' +
-      '<p class="text-[10px] text-slate-500 bg-slate-100 inline-block px-2 py-0.5 rounded mt-1">' + esc(item.kategori) + '</p></div>' +
-      '<p class="text-sm font-extrabold ' + cc + '">' + (masuk ? '+' : '-') + formatRupiah(item.nominal) + '</p></div>' +
-      '<div class="flex justify-between items-center text-[10px] text-slate-400 mt-2 pt-2 border-t border-slate-50">' +
-      '<span>' + formatTanggal(item.tanggal) + ' • ' + esc(item.pemilik) + '</span>' +
-      '<div class="flex gap-2"><button onclick="editTransaksi(\'' + item.id + '\')" class="text-blue-500 font-bold">Edit</button>' +
-      '<button onclick="hapusTransaksi(\'' + item.id + '\')" class="text-rose-500 font-bold">Hapus</button></div></div></div>';
+    
+    // Warna badge kategori biar gampang dibedain
+    let katColor = 'bg-slate-100 text-slate-600';
+    if (item.kategori.includes('Makanan')) katColor = 'bg-orange-100 text-orange-700';
+    else if (item.kategori.includes('Transportasi')) katColor = 'bg-blue-100 text-blue-700';
+    else if (item.kategori.includes('Tagihan')) katColor = 'bg-purple-100 text-purple-700';
+    else if (item.kategori.includes('Gaji')) katColor = 'bg-emerald-100 text-emerald-700';
+    else if (item.kategori.includes('Belanja')) katColor = 'bg-amber-100 text-amber-700';
+
+    return `<div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100">
+      <div class="flex justify-between items-start mb-2">
+        <div>
+          <p class="text-sm font-bold text-slate-800">${esc(item.keterangan)}</p>
+          <p class="text-[10px] font-bold ${katColor} inline-block px-2 py-0.5 rounded mt-1">${esc(item.kategori)}</p>
+        </div>
+        <p class="text-sm font-extrabold ${cc}">${masuk ? '+' : '-'}${formatRupiah(item.nominal)}</p>
+      </div>
+      <div class="flex justify-between items-center text-[10px] text-slate-400 mt-2 pt-2 border-t border-slate-50">
+        <span>${formatTanggal(item.tanggal)} • ${esc(item.pemilik)}</span>
+        <div class="flex gap-3">
+          <button onclick="editTransaksi('${item.id}')" class="text-blue-500 font-bold bg-blue-50 px-2 py-1 rounded">✏️ Edit</button>
+          <button onclick="hapusTransaksi('${item.id}')" class="text-rose-500 font-bold bg-rose-50 px-2 py-1 rounded">🗑️ Hapus</button>
+        </div>
+      </div>
+    </div>`;
   }).join('');
 }
 
@@ -1307,6 +1404,7 @@ function renderAnggaran(totalPengeluaran, rentang) {
 let recognitionKas = null;
 let isListeningKas = false;
 let voiceModeKas = 'voice';
+let parsedKasData = []; // Menyimpan data yang sudah diparsing sebelum disimpan
 
 function bukaModalVoiceKas() {
   document.getElementById('modalVoiceKas').classList.remove('hidden');
@@ -1374,7 +1472,13 @@ function mulaiMendengarKas() {
   recognitionKas.onresult = function(event) {
     const text = event.results[0][0].transcript;
     tambahChatKas('user', text);
-    prosesTeksKas(text);
+    hentikanMendengarKas(); // Matikan mic
+    
+    // Beri jeda 1 detik agar user bisa baca dulu apa yang dia ucapkan
+    document.getElementById('statusVoiceKas').textContent = 'Memproses...';
+    setTimeout(() => {
+      prosesTeksKas(text);
+    }, 1000);
   };
 
   recognitionKas.onerror = function(event) {
@@ -1412,6 +1516,99 @@ function kirimTeksKas() {
 
 async function prosesTeksKas(teks) {
   tambahChatKas('system', '⏳ Menganalisis...');
+  document.getElementById('btnKonfirmasiKas').classList.add('hidden');
+
+  // 1. Coba parsing lokal
+  let parsed = parseTeksKasLokal(teks);
+  
+  // 2. Fallback ke Groq jika parsing lokal gagal
+  if (!parsed) {
+    if (syncConfig.webAppUrl && syncConfig.apiToken && navigator.onLine) {
+      try {
+        const resp = await fetch(syncConfig.webAppUrl, {
+          method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ token: syncConfig.apiToken, action: 'groq', text: teks, role: 'satpam' })
+        });
+        const data = await resp.json();
+        if (data.success && data.data && data.data.data) {
+          let ai = data.data.data;
+          parsed = { 
+            intent: ai.intent || 'pengeluaran', 
+            nominal: ai.nominal || 0, 
+            keterangan: ai.keterangan || '', 
+            kategori: ai.kategori || 'Lainnya',
+            tanggal: getTodayLocalYMD()
+          };
+        }
+      } catch (e) { console.error('Groq Error:', e); }
+    }
+  }
+
+  // 3. Jika tetap gagal
+  if (!parsed || (Array.isArray(parsed) && parsed.length === 0)) {
+    tambahChatKas('system', '❌ Maaf, sistem tidak paham. Coba sebutkan nominal dan keterangannya (misal: "pengeluaran 50rb bensin").');
+    return;
+  }
+
+  // Pastikan berbentuk array
+  parsedKasData = Array.isArray(parsed) ? parsed : [parsed];
+
+  // 4. Tampilkan Rangkuman & Tombol Konfirmasi
+  let ringkasanHtml = `Saya mendengar <b>${parsedKasData.length} transaksi</b>:<br><ul class="list-disc pl-4 mt-1">`;
+  parsedKasData.forEach(p => {
+    ringkasanHtml += `<li><b>${p.tipe === 'pemasukan' ? 'Masuk' : 'Keluar'}</b>: Rp ${Number(p.nominal).toLocaleString('id-ID')} (${esc(p.keterangan || 'Tanpa Ket')} - ${p.kategori}) <i>tgl ${p.tanggal}</i></li>`;
+  });
+  ringkasanHtml += `</ul><br>Apakah data ini sudah benar?`;
+
+  tambahChatKas('system', ringkasanHtml.replace(/<[^>]*>?/gm, '')); // Tampilkan versi teks bersih
+  
+  // Munculkan tombol konfirmasi
+  document.getElementById('btnKonfirmasiKas').classList.remove('hidden');
+  document.getElementById('statusVoiceKas').textContent = 'Silakan klik ✅ Simpan jika benar.';
+}
+
+function eksekusiKonfirmasiKas() {
+  if (parsedKasData.length === 0) return;
+
+  // Masukkan ke State
+  parsedKasData.forEach(data => {
+    const now = getWaktuLokal();
+    const jam = new Date().toTimeString().slice(0, 5);
+    
+    // Jika data belum punya ID, buat ID baru
+    if (!data.id) {
+      state.listKas.push({
+        id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        tipe: data.intent === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran',
+        nominal: data.nominal,
+        tanggal: data.tanggal || getTodayLocalYMD(),
+        jam: jam,
+        kategori: data.kategori || 'Lainnya',
+        keterangan: data.keterangan || 'Tanpa Keterangan',
+        pemilik: currentProfile === 'Semua' ? 'Bersama' : currentProfile,
+        updatedAt: now
+      });
+    }
+  });
+
+  simpanState();
+  simpanAntreanSync('tambahKasMassal', { total: parsedKasData.length });
+  
+  parsedKasData = [];
+  document.getElementById('btnKonfirmasiKas').classList.add('hidden');
+  tambahChatKas('system', '✅ Berhasil disimpan ke Buku Kas!');
+  renderSemua();
+  
+  setTimeout(() => {
+    tutupModalVoiceKas();
+    document.getElementById('chatKasContainer').innerHTML = `
+      <div class="flex justify-start">
+        <div class="bg-white border border-slate-200 text-slate-700 text-xs px-3 py-2 rounded-2xl rounded-tl-sm max-w-[85%] shadow-sm">
+          Halo! Mau catat apa hari ini?
+        </div>
+      </div>`;
+  }, 1200);
+}
   
   // 1. Coba parsing lokal (Regex) dulu
   let parsed = parseTeksKasLokal(teks);
@@ -1459,6 +1656,78 @@ async function prosesTeksKas(teks) {
 // Parser lokal sederhana untuk menangkap input cepat
 function parseTeksKasLokal(teks) {
   let t = teks.toLowerCase();
+  
+  // Deteksi Tanggal (default hari ini)
+  let tanggal = getTodayLocalYMD();
+  if (t.includes('kemarin')) {
+    const d = new Date(); d.setDate(d.getDate() - 1);
+    tanggal = toYMD(d);
+  } else if (t.includes('besok')) {
+    const d = new Date(); d.setDate(d.getDate() + 1);
+    tanggal = toYMD(d);
+  } else {
+    const matchTgl = t.match(/tgl\s*(\d{1,2})/i) || t.match(/tanggal\s*(\d{1,2})/i);
+    if (matchTgl) {
+      const d = new Date();
+      d.setDate(parseInt(matchTgl[1]));
+      tanggal = toYMD(d);
+    }
+  }
+
+  // Pecah jika multi-item (dipisah kata "dan", "terus", "lalu")
+  let items = t.replace(/\b(terus|lalu|kemudian)\b/g, ' dan ').split(/\s+dan\s+/);
+  let hasil = [];
+
+  items.forEach(seg => {
+    let segT = seg.trim();
+    if (!segT) return;
+
+    let intent = '';
+    if (/masuk|gaji|bonus|dapat|terima|jual/i.test(segT)) intent = 'pemasukan';
+    else if (/keluar|beli|bayar|jajan|bensin|makan|tagihan|listrik/i.test(segT)) intent = 'pengeluaran';
+
+    let nominal = 0;
+    const matchHarga = segT.match(/(?:rp\.?\s*)?(\d+(?:[.,]\d+)?)\s*(ribu|rb|juta|jt|k)\b/i);
+    const matchBesar = segT.match(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,})\b/i);
+    
+    if (matchHarga) {
+      nominal = parseFloat(matchHarga[1].replace(',', '.'));
+      if (matchHarga[2].includes('j') || matchHarga[2].includes('jt')) nominal *= 1000000;
+      else nominal *= 1000;
+      segT = segT.replace(matchHarga[0], '');
+    } else if (matchBesar) {
+      nominal = parseFloat(matchBesar[1].replace(/[.,]/g, ''));
+      segT = segT.replace(matchBesar[0], '');
+    }
+
+    let kategori = 'Lainnya';
+    if (/bensin|transport|ojek|gojek|grab|parkir/i.test(segT)) kategori = 'Transportasi';
+    else if (/makan|minum|resto|warteg|jajan/i.test(segT)) kategori = 'Makanan & Minuman';
+    else if (/listrik|air|wifi|internet|pulsa|kos|sewa/i.test(segT)) kategori = 'Tagihan (Listrik/Air)';
+    else if (/gaji|bonus|thr|proyek/i.test(segT)) kategori = 'Gaji / Pemasukan';
+    else if (/sabun|odol|beras|minyak|sayur|telur/i.test(segT)) kategori = 'Belanja Harian';
+
+    let keterangan = segT.replace(/pemasukan|pengeluaran|masuk|keluar|beli|bayar|untuk|buat|yang|dong|ya|rp|uang/gi, '')
+                  .replace(/[^a-z0-9\s]/gi, '')
+                  .replace(/\s+/g, ' ')
+                  .trim();
+
+    if (keterangan) keterangan = keterangan.charAt(0).toUpperCase() + keterangan.slice(1);
+
+    // Jika intent tidak terdeteksi, coba tebak
+    if (!intent) intent = 'pengeluaran';
+
+    if (nominal > 0) {
+      hasil.push({ intent, nominal, keterangan, kategori, tanggal });
+    }
+  });
+
+  // Kembalikan format lama jika hanya 1 item agar kompatibel dengan Groq Fallback
+  if (hasil.length === 1) return hasil[0];
+  if (hasil.length > 1) return hasil; // Kembalikan array jika multi-item
+  
+  return null; // Jika gagal total
+}
   let intent = '';
   let nominal = 0;
   let keterangan = '';
@@ -1674,6 +1943,22 @@ async function tesMegaMegaKas() {
       console.warn(`⚠️ MEGA-MEGA TEST SELESAI: ${lolos} Lulus, ${gagal} Gagal. Ada bug yang perlu diperbaiki.`);
     }
   }
+}
+
+// ===== PANDUAN & HINT =====
+function toggleHintVoiceKas() {
+  const box = document.getElementById('voiceHintKasBox');
+  if (box) box.classList.toggle('hidden');
+}
+
+function bukaModalPanduanKas() {
+  document.getElementById('modalPanduanKas').classList.remove('hidden');
+  setTimeout(() => document.getElementById('modalPanduanKasContent').classList.remove('translate-y-full'), 10);
+}
+
+function tutupModalPanduanKas() {
+  document.getElementById('modalPanduanKasContent').classList.add('translate-y-full');
+  setTimeout(() => document.getElementById('modalPanduanKas').classList.add('hidden'), 300);
 }
 
 // ===== INSTALL PWA =====
