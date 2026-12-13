@@ -274,6 +274,56 @@
   </section>
 </main>
 
+<!-- Tombol Mic Melayang -->
+<button id="btnVoiceKas" onclick="bukaModalVoiceKas()" class="fixed bottom-24 right-5 w-14 h-14 bg-orange-500 text-white rounded-full shadow-[0_4px_15px_rgba(249,115,22,0.5)] z-40 flex items-center justify-center text-2xl transition-transform active:scale-95 border-2 border-white">
+  🎤
+</button>
+
+<!-- Modal Voice Kas -->
+<div id="modalVoiceKas" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 h-[80vh] sm:h-auto sm:max-h-[85vh] flex flex-col transition-transform translate-y-full sm:translate-y-0" id="modalVoiceKasContent">
+    <div class="flex justify-between items-center mb-4 shrink-0">
+      <div>
+        <h2 class="text-lg font-extrabold text-slate-900">🤖 Asisten Kas</h2>
+        <p class="text-[10px] text-slate-500">Bicara atau ketik transaksi Anda.</p>
+      </div>
+      <button onclick="tutupModalVoiceKas()" class="text-slate-400 text-2xl font-bold">&times;</button>
+    </div>
+
+    <!-- Chat Area -->
+    <div id="chatKasContainer" class="flex-1 overflow-y-auto bg-slate-50 rounded-2xl p-3 mb-3 space-y-3 border border-slate-100 min-h-[200px]">
+      <div class="flex justify-start">
+        <div class="bg-white border border-slate-200 text-slate-700 text-xs px-3 py-2 rounded-2xl rounded-tl-sm max-w-[85%] shadow-sm">
+          Halo! Mau catat apa hari ini?<br><br>
+          Contoh:<br>
+          🗣️ <i>"Pengeluaran 50 ribu buat bensin"</i><br>
+          🗣️ <i>"Pemasukan gaji 5 juta"</i>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toggle Mode -->
+    <div class="flex bg-slate-100 p-1 rounded-xl mb-3 shrink-0">
+      <button id="tabVoiceKas" type="button" onclick="switchModeKas('voice')" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-800 shadow-sm transition">🎤 Suara</button>
+      <button id="tabTextKas" type="button" onclick="switchModeKas('text')" class="flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-500 transition">⌨️ Ketik</button>
+    </div>
+
+    <!-- Area Suara -->
+    <div id="areaVoiceKas" class="shrink-0 flex flex-col items-center pb-2">
+      <span id="statusVoiceKas" class="text-[10px] font-bold text-slate-500 mb-3">Tekan Mic untuk mulai bicara</span>
+      <button id="btnMicKas" type="button" onclick="toggleMicKas()" class="w-16 h-16 rounded-full bg-orange-500 text-white flex items-center justify-center text-3xl shadow-lg transition active:scale-95 border-4 border-white">🎤</button>
+    </div>
+
+    <!-- Area Teks -->
+    <div id="areaTextKas" class="shrink-0 hidden">
+      <div class="flex gap-2">
+        <input type="text" id="inputTeksKas" placeholder="Misal: beli bensin 50rb..." class="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:border-orange-500 outline-none" onkeydown="if(event.key === 'Enter') kirimTeksKas()">
+        <button type="button" onclick="kirimTeksKas()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-white text-xs font-bold">Kirim</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <nav class="bottom-nav max-w-lg mx-auto">
   <a class="nav-item active" onclick="bukaHalaman('beranda')" id="navBtn_beranda"><span class="nav-icon">🏠</span><span>Beranda</span></a>
     <a class="nav-item" onclick="bukaHalaman('riwayat')" id="navBtn_riwayat">
@@ -767,6 +817,13 @@ function bukaHalaman(nama) {
   const btn = document.getElementById('navBtn_' + nama);
   if (btn) btn.classList.add('active');
   window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  // Sembunyikan Mic jika bukan di Beranda
+  const btnMic = document.getElementById('btnVoiceKas');
+  if (btnMic) {
+    if (nama === 'beranda') btnMic.classList.remove('hidden');
+    else btnMic.classList.add('hidden');
+  }
 }
 function gantiProfil(p) {
   currentProfile = p;
@@ -1101,6 +1158,203 @@ function renderAnggaran(keluarBulanIni) {
     badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded bg-rose-100 text-rose-700';
     badge.textContent = 'Kritis (' + Math.round(persen) + '%)';
   }
+}
+
+// ===== VOICE & NLP ASISTEN KAS =====
+let recognitionKas = null;
+let isListeningKas = false;
+let voiceModeKas = 'voice';
+
+function bukaModalVoiceKas() {
+  document.getElementById('modalVoiceKas').classList.remove('hidden');
+  setTimeout(() => document.getElementById('modalVoiceKasContent').classList.remove('translate-y-full'), 10);
+  switchModeKas('voice');
+}
+
+function tutupModalVoiceKas() {
+  hentikanMendengarKas();
+  document.getElementById('modalVoiceKasContent').classList.add('translate-y-full');
+  setTimeout(() => document.getElementById('modalVoiceKas').classList.add('hidden'), 300);
+}
+
+function switchModeKas(mode) {
+  voiceModeKas = mode;
+  const isVoice = mode === 'voice';
+  document.getElementById('areaVoiceKas').classList.toggle('hidden', !isVoice);
+  document.getElementById('areaTextKas').classList.toggle('hidden', isVoice);
+  
+  const tabV = document.getElementById('tabVoiceKas');
+  const tabT = document.getElementById('tabTextKas');
+  if (isVoice) {
+    tabV.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-800 shadow-sm transition';
+    tabT.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-500 transition';
+    hentikanMendengarKas();
+  } else {
+    tabT.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-800 shadow-sm transition';
+    tabV.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold text-slate-500 transition';
+    document.getElementById('inputTeksKas').focus();
+  }
+}
+
+function tambahChatKas(role, text) {
+  const c = document.getElementById('chatKasContainer');
+  const isUser = role === 'user';
+  const div = document.createElement('div');
+  div.className = isUser ? 'flex justify-end' : 'flex justify-start';
+  div.innerHTML = `<div class="${isUser ? 'bg-orange-500 text-white rounded-tr-sm' : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'} text-xs px-3 py-2 rounded-2xl max-w-[85%] shadow-sm">${esc(text)}</div>`;
+  c.appendChild(div);
+  c.scrollTop = c.scrollHeight;
+}
+
+function toggleMicKas() {
+  if (isListeningKas) hentikanMendengarKas();
+  else mulaiMendengarKas();
+}
+
+function mulaiMendengarKas() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) { showToast('Browser tidak mendukung suara.', 'error'); return; }
+  if (recognitionKas) try { recognitionKas.abort(); } catch(e){}
+
+  recognitionKas = new SpeechRecognition();
+  recognitionKas.lang = 'id-ID';
+  recognitionKas.interimResults = false;
+  recognitionKas.maxAlternatives = 1;
+
+  recognitionKas.onstart = function() {
+    isListeningKas = true;
+    document.getElementById('btnMicKas').classList.add('animate-pulse', 'bg-rose-500');
+    document.getElementById('btnMicKas').classList.remove('bg-orange-500');
+    document.getElementById('statusVoiceKas').textContent = 'Mendengarkan...';
+  };
+
+  recognitionKas.onresult = function(event) {
+    const text = event.results[0][0].transcript;
+    tambahChatKas('user', text);
+    prosesTeksKas(text);
+  };
+
+  recognitionKas.onerror = function(event) {
+    document.getElementById('statusVoiceKas').textContent = 'Error: ' + event.error;
+    hentikanMendengarKas();
+  };
+
+  recognitionKas.onend = function() {
+    hentikanMendengarKas();
+  };
+
+  try { recognitionKas.start(); } catch(e) { showToast('Gagal mic: ' + e.message, 'error'); }
+}
+
+function hentikanMendengarKas() {
+  isListeningKas = false;
+  if (recognitionKas) try { recognitionKas.stop(); } catch(e){}
+  const btn = document.getElementById('btnMicKas');
+  if (btn) {
+    btn.classList.remove('animate-pulse', 'bg-rose-500');
+    btn.classList.add('bg-orange-500');
+  }
+  const s = document.getElementById('statusVoiceKas');
+  if (s) s.textContent = 'Tekan Mic untuk mulai bicara';
+}
+
+function kirimTeksKas() {
+  const inp = document.getElementById('inputTeksKas');
+  const text = inp.value.trim();
+  if (!text) return;
+  tambahChatKas('user', text);
+  inp.value = '';
+  prosesTeksKas(text);
+}
+
+async function prosesTeksKas(teks) {
+  tambahChatKas('system', '⏳ Menganalisis...');
+  
+  // 1. Coba parsing lokal (Regex) dulu
+  let parsed = parseTeksKasLokal(teks);
+  
+  // 2. Jika parsing lokal gagal deteksi nominal atau intent, tembak ke Groq (AI)
+  if (!parsed || !parsed.nominal || !parsed.intent) {
+    if (syncConfig.webAppUrl && syncConfig.apiToken && navigator.onLine) {
+      try {
+        const resp = await fetch(syncConfig.webAppUrl, {
+          method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ token: syncConfig.apiToken, action: 'groq', text: teks, role: 'satpam' })
+        });
+        const data = await resp.json();
+        if (data.success && data.data && data.data.data) {
+          parsed = data.data.data;
+        }
+      } catch (e) { console.error('Groq Error:', e); }
+    }
+  }
+
+  // 3. Jika tetap gagal
+  if (!parsed || !parsed.nominal) {
+    tambahChatKas('system', '❌ Maaf, sistem tidak paham. Coba sebutkan nominal dan keterangannya (misal: "pengeluaran 50rb bensin").');
+    return;
+  }
+
+  // 4. Berhasil, Buka Form
+  tambahChatKas('system', `✅ Berhasil dipahami! Membuka form...`);
+  setTimeout(() => {
+    tutupModalVoiceKas();
+    bukaModalTransaksi(parsed.intent === 'pemasukan' ? 'Pemasukan' : 'Pengeluaran');
+    document.getElementById('inputNominal').value = Number(parsed.nominal).toLocaleString('id-ID');
+    document.getElementById('inputKeterangan').value = parsed.keterangan || '';
+    if (parsed.kategori) {
+      const sel = document.getElementById('inputKategori');
+      for(let i=0; i<sel.options.length; i++) {
+        if (sel.options[i].value.toLowerCase().includes(parsed.kategori.toLowerCase()) || sel.options[i].text.toLowerCase().includes(parsed.kategori.toLowerCase())) {
+          sel.selectedIndex = i; break;
+        }
+      }
+    }
+  }, 800);
+}
+
+// Parser lokal sederhana untuk menangkap input cepat
+function parseTeksKasLokal(teks) {
+  let t = teks.toLowerCase();
+  let intent = '';
+  let nominal = 0;
+  let keterangan = '';
+  let kategori = 'Lainnya';
+
+  // 1. Deteksi Intent
+  if (/masuk|gaji|bonus|dapat|terima|jual/i.test(t)) intent = 'pemasukan';
+  else if (/keluar|beli|bayar|jajan|bensin|makan|tagihan|listrik/i.test(t)) intent = 'pengeluaran';
+
+  // 2. Deteksi Nominal (50rb, 5jt, 50.000)
+  const matchHarga = t.match(/(?:rp\.?\s*)?(\d+(?:[.,]\d+)?)\s*(ribu|rb|juta|jt|k)\b/i);
+  const matchBesar = t.match(/(?:rp\.?\s*)?(\d{1,3}(?:[.,]\d{3})+|\d{4,})\b/i);
+  
+  if (matchHarga) {
+    nominal = parseFloat(matchHarga[1].replace(',', '.'));
+    if (matchHarga[2].includes('j') || matchHarga[2].includes('jt')) nominal *= 1000000;
+    else nominal *= 1000;
+    t = t.replace(matchHarga[0], '');
+  } else if (matchBesar) {
+    nominal = parseFloat(matchBesar[1].replace(/[.,]/g, ''));
+    t = t.replace(matchBesar[0], '');
+  }
+
+  // 3. Tebak Kategori
+  if (/bensin|transport|ojek|gojek|grab|parkir/i.test(t)) kategori = 'Transportasi';
+  else if (/makan|minum|resto|warteg|jajan/i.test(t)) kategori = 'Makanan & Minuman';
+  else if (/listrik|air|wifi|internet|pulsa|kos|sewa/i.test(t)) kategori = 'Tagihan (Listrik/Air)';
+  else if (/gaji|bonus|thr|proyek/i.test(t)) kategori = 'Gaji / Pemasukan';
+  else if (/sabun|odol|beras|minyak|sayur|telur/i.test(t)) kategori = 'Belanja Harian';
+
+  // 4. Bersihkan Keterangan
+  keterangan = t.replace(/pemasukan|pengeluaran|masuk|keluar|beli|bayar|untuk|buat|yang|dong|ya|rp|uang/gi, '')
+                .replace(/[^a-z0-9\s]/gi, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+
+  if (keterangan) keterangan = keterangan.charAt(0).toUpperCase() + keterangan.slice(1);
+
+  return { intent, nominal, keterangan, kategori };
 }
 
 // ===== INIT =====
