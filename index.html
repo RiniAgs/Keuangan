@@ -510,7 +510,12 @@
   <a class="nav-item active" onclick="bukaHalaman('beranda')" id="navBtn_beranda"><span class="nav-icon">🏠</span><span>Beranda</span></a>
   <a class="nav-item" onclick="bukaHalaman('riwayat')" id="navBtn_riwayat"><span class="nav-icon">🧾</span><span>Riwayat</span></a>
       <a class="nav-item" onclick="bukaHalaman('tagihan')" id="navBtn_tagihan">
-      <span class="nav-icon">📅</span><span>Tagihan</span>
+      <div class="relative flex justify-center">
+        <span class="nav-icon">📅</span>
+        <!-- Badge Notifikasi -->
+        <span id="badgeNotifTagihan" class="hidden absolute -top-1 -right-3 bg-rose-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full border-2 border-white shadow-sm">0</span>
+      </div>
+      <span>Tagihan</span>
     </a>
     <a class="nav-item" onclick="bukaHalaman('statistik')" id="navBtn_statistik">
       <span class="nav-icon">📊</span><span>Statistik</span>
@@ -1359,6 +1364,11 @@ function renderStatistik() {
   });
 }
 
+  // Panggil update notifikasi setiap kali render tagihan
+  updateNotifTagihan();
+}
+
+
 // ===== FILTER TIPE & KATEGORI =====
 function setFilterTipe(val) {
   filterTipeAktif = val;
@@ -1751,6 +1761,17 @@ function cekKelengkapanData(data, listData, sumber) {
     return;
   }
 
+  // TAMBAHAN: Jika Tagihan/Hutang/Piutang tapi belum ada Jatuh Tempo
+  if (['hutang', 'piutang', 'tagihan'].includes(data.intent) && !data.jatuhTempo) {
+    kasWizard.step = 'ASK_TEMPO';
+    kasWizard.data = { ...data, listData: listData, sumber: sumber };
+    tambahChatKas('system', `Kapan batas akhir (jatuh tempo) untuk "${data.keterangan}"? (misal: tgl 20, besok, atau ketik tanggalnya)`, true, [
+      {label: 'Hari Ini', value: getTodayLocalYMD()},
+      {label: 'Besok', value: toYMD(new Date(new Date().setDate(new Date().getDate()+1)))}
+    ]);
+    return;
+  }
+
   parsedKasData = listData;
   tampilkanKonfirmasi(sumber);
 }
@@ -1789,6 +1810,29 @@ function prosesJawabanWizard(teks) {
     
   } else if (kasWizard.step === 'ASK_KETERANGAN') {
     kasWizard.data.keterangan = teks;
+    kasWizard.step = 'IDLE';
+    cekKelengkapanData(kasWizard.data, kasWizard.data.listData, kasWizard.data.sumber);
+    
+  } else if (kasWizard.step === 'ASK_TEMPO') {
+    // Coba parsing tanggal sederhana
+    let tgl = getTodayLocalYMD();
+    let inputTgl = input.toLowerCase();
+    
+    if (inputTgl === 'besok') {
+      let d = new Date(); d.setDate(d.getDate() + 1);
+      tgl = toYMD(d);
+    } else if (inputTgl === 'hari ini') {
+      tgl = getTodayLocalYMD();
+    } else if (/tgl\s*(\d{1,2})/i.test(input)) {
+      let match = input.match(/tgl\s*(\d{1,2})/i);
+      let d = new Date();
+      d.setDate(parseInt(match[1]));
+      tgl = toYMD(d);
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(input)) {
+      tgl = input;
+    }
+    
+    kasWizard.data.jatuhTempo = tgl;
     kasWizard.step = 'IDLE';
     cekKelengkapanData(kasWizard.data, kasWizard.data.listData, kasWizard.data.sumber);
   }
@@ -1857,17 +1901,37 @@ function eksekusiKonfirmasiKas() {
     const jam = new Date().toTimeString().slice(0, 5);
     
     if (!data.id) {
-      state.listKas.push({
-        id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-        tipe: data.intent === 'pemasukan' ? 'Pemasukan' : data.intent === 'tabungan' ? 'Tabungan' : 'Pengeluaran',
-        nominal: data.nominal,
-        tanggal: data.tanggal || getTodayLocalYMD(),
-        jam: jam,
-        kategori: data.kategori || 'Lainnya',
-        keterangan: data.keterangan || 'Tanpa Keterangan',
-        pemilik: currentProfile === 'Semua' ? 'Bersama' : currentProfile,
-        updatedAt: now
-      });
+      if (['hutang', 'piutang', 'tagihan'].includes(data.intent)) {
+        // SIMPAN KE TAGIHAN
+        let tipeTagihan = 'Hutang';
+        if (data.intent === 'piutang') tipeTagihan = 'Piutang';
+        else if (data.intent === 'tagihan') tipeTagihan = 'Hutang'; // Tagihan dianggap Hutang (kita yang bayar)
+
+        state.tagihanList.push({
+          id: 'TGH-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          nama: data.keterangan || 'Tanpa Nama',
+          tipe: tipeTagihan,
+          nominal: data.nominal,
+          tanggal: data.tanggal || getTodayLocalYMD(),
+          jatuhTempo: data.jatuhTempo || getTodayLocalYMD(),
+          status: 'Belum Lunas',
+          catatan: data.intent === 'tagihan' ? 'Dibuat via Suara' : '',
+          updatedAt: now
+        });
+      } else {
+        // SIMPAN KE BUKU KAS BIASA
+        state.listKas.push({
+          id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          tipe: data.intent === 'pemasukan' ? 'Pemasukan' : data.intent === 'tabungan' ? 'Tabungan' : 'Pengeluaran',
+          nominal: data.nominal,
+          tanggal: data.tanggal || getTodayLocalYMD(),
+          jam: jam,
+          kategori: data.kategori || 'Lainnya',
+          keterangan: data.keterangan || 'Tanpa Keterangan',
+          pemilik: currentProfile === 'Semua' ? 'Bersama' : currentProfile,
+          updatedAt: now
+        });
+      }
     }
   });
 
@@ -1955,9 +2019,12 @@ function parseTeksKasLokal(teks) {
     }
 
     let intent = '';
-    if (/masuk|gaji|bonus|dapat|terima|jual/i.test(segT)) intent = 'pemasukan';
+    if (/hutang|utang/i.test(segT)) intent = 'hutang';
+    else if (/piutang|dihutang/i.test(segT)) intent = 'piutang';
+    else if (/tagihan|bayar.*wifi|bayar.*listrik|iuran/i.test(segT)) intent = 'tagihan';
+    else if (/masuk|gaji|bonus|dapat|terima|jual/i.test(segT)) intent = 'pemasukan';
     else if (/nabung|tabung|saving/i.test(segT)) intent = 'tabungan';
-    else if (/keluar|beli|bayar|jajan|bensin|makan|tagihan|listrik/i.test(segT)) intent = 'pengeluaran';
+    else if (/keluar|beli|bayar|jajan|bensin|makan|listrik/i.test(segT)) intent = 'pengeluaran';
 
     let kategori = 'Lainnya';
     if (/bensin|transport|ojek|gojek|grab|parkir/i.test(segT)) kategori = 'Transportasi';
@@ -2275,6 +2342,23 @@ function hapusTagihan(id) {
     catatHapus('tagihanList', id);
     simpanState(); renderSemua(); showToast('Tagihan dihapus.');
   });
+}
+
+function updateNotifTagihan() {
+  const badge = document.getElementById('badgeNotifTagihan');
+  if (!badge) return;
+  
+  if (!state.tagihanList) state.tagihanList = [];
+  
+  // Hitung berapa banyak tagihan yang belum lunas
+  const belumLunas = state.tagihanList.filter(t => t.status === 'Belum Lunas');
+  
+  if (belumLunas.length > 0) {
+    badge.textContent = belumLunas.length > 9 ? '9+' : belumLunas.length; // Jika lebih dari 9, tampilkan 9+
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
 }
 
 function renderTagihan() {
