@@ -2222,18 +2222,28 @@ async function tesMegaMegaKas() {
     bukaModalVoiceKas();
     await delay(100);
     
-    // Simulasi upload gambar
-    const mockFile = new File(["dummy"], "struk.jpg", { type: "image/jpeg" });
-    const dataTransfer = new DataTransfer();
-    dataTransfer.items.add(mockFile);
-    document.getElementById('inputFotoStruk').files = dataTransfer.files;
-    
-    // Trigger onchange
-    prosesScanStruk(document.getElementById('inputFotoStruk'));
-    await delay(1000); // Tunggu AI memproses
+    // Trik: Mock FileReader agar instan (tidak menunggu browser baca file asli)
+    const originalFileReader = window.FileReader;
+    window.FileReader = class {
+      readAsDataURL() {
+        setTimeout(() => {
+          this.onload({ target: { result: 'data:image/jpeg;base64,dummy' } });
+        }, 10);
+      }
+    };
 
-    // Cek apakah form terisi (seharusnya AI memanggil wizard)
+    // Simulasi upload gambar (buat object dummy yang menyerupai File)
+    const mockInput = { files: [{ name: 'struk.jpg', size: 1000 }] };
+    
+    // Trigger fungsi scan
+    prosesScanStruk(mockInput);
+    await delay(600); // Beri waktu fetch mock berjalan
+
+    // Cek apakah chat berisi hasil scan
     cek("AI Vision berhasil isi form", document.getElementById('chatKasContainer').innerHTML.includes('120.000'));
+    
+    // Kembalikan FileReader asli
+    window.FileReader = originalFileReader;
     tutupModalVoiceKas();
 
     // ==========================================
