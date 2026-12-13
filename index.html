@@ -175,6 +175,21 @@
       </div>
     </div>
 
+    <!-- Kartu Anggaran -->
+    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-6" id="cardAnggaran">
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="text-xs font-bold text-slate-600">Anggaran Bulan Ini</h3>
+        <span id="badgeAnggaran" class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-100 text-slate-500">Belum diatur</span>
+      </div>
+      <div class="flex justify-between items-end mb-1">
+        <div class="text-sm font-extrabold text-slate-800" id="txtSisaAnggaran">Rp 0</div>
+        <div class="text-[10px] font-semibold text-slate-500">dari <span id="txtTotalAnggaran">Rp 0</span></div>
+      </div>
+      <div class="w-full bg-slate-100 rounded-full h-2.5 mb-1 overflow-hidden">
+        <div id="barAnggaran" class="h-2.5 rounded-full bg-slate-300 transition-all duration-500" style="width: 0%"></div>
+      </div>
+    </div>
+
     <div class="mb-6">
       <div class="flex justify-between items-center mb-3">
         <h3 class="text-sm font-extrabold text-slate-800">Transaksi Terakhir</h3>
@@ -239,6 +254,15 @@
           </div>
         </div>
         <button type="button" onclick="bukaModalTrash()" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">🔄 Tong Sampah</button>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
+      <h3 class="text-sm font-extrabold text-slate-800 mb-1">Atur Anggaran Bulanan</h3>
+      <p class="text-[10px] text-slate-500 mb-3">Batas maksimal pengeluaran per bulan. (Berlaku sesuai profil yang dipilih).</p>
+      <div class="flex gap-2">
+        <input type="text" inputmode="numeric" id="inputAnggaran" oninput="formatRibuan(this)" placeholder="Contoh: 3.000.000" class="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-bold outline-none focus:border-orange-500">
+        <button type="button" onclick="simpanAnggaran()" class="px-4 py-2.5 rounded-xl bg-slate-800 text-white text-xs font-bold">Simpan</button>
       </div>
     </div>
 
@@ -340,6 +364,7 @@ let toastTimer = null;
 let editingId = null;
 let chartPieInstance = null;
 let chartBarInstance = null;
+let currentBudget = 0;
 
 // ===== UTIL =====
 function getTodayLocalYMD() {
@@ -770,6 +795,9 @@ function renderSaldo() {
   document.getElementById('txtSaldo').textContent = formatRupiah(m - k);
   document.getElementById('txtMasukBulanIni').textContent = formatRupiah(mb);
   document.getElementById('txtKeluarBulanIni').textContent = formatRupiah(kb);
+  
+  // Panggil render anggaran
+  renderAnggaran(kb);
 }
 function renderTransaksiTerakhir() {
   const c = document.getElementById('listTransaksiTerakhir');
@@ -1017,10 +1045,75 @@ function renderStatistik() {
   });
 }
 
+// ===== ANGGARAN / BUDGETING =====
+function simpanAnggaran() {
+  const val = document.getElementById('inputAnggaran').value.replace(/\D/g, '');
+  currentBudget = parseInt(val, 10) || 0;
+  localStorage.setItem('BUKU_KAS_BUDGET', currentBudget.toString());
+  renderSemua();
+  showToast('Anggaran berhasil disimpan.');
+}
+
+function renderAnggaran(keluarBulanIni) {
+  const txtTotal = document.getElementById('txtTotalAnggaran');
+  const txtSisa = document.getElementById('txtSisaAnggaran');
+  const bar = document.getElementById('barAnggaran');
+  const badge = document.getElementById('badgeAnggaran');
+
+  if (!txtTotal) return;
+
+  if (currentBudget <= 0) {
+    txtTotal.textContent = 'Belum diatur';
+    txtSisa.textContent = 'Rp 0';
+    bar.style.width = '0%';
+    bar.className = 'h-2.5 rounded-full bg-slate-300 transition-all duration-500';
+    badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-100 text-slate-500';
+    badge.textContent = 'Belum diatur';
+    return;
+  }
+
+  txtTotal.textContent = formatRupiah(currentBudget);
+  let sisa = currentBudget - keluarBulanIni;
+  
+  // Jika minus, tampilkan tanda minus
+  if (sisa < 0) {
+    txtSisa.textContent = '-' + formatRupiah(Math.abs(sisa));
+    txtSisa.className = 'text-sm font-extrabold text-rose-600';
+  } else {
+    txtSisa.textContent = formatRupiah(sisa);
+    txtSisa.className = 'text-sm font-extrabold text-slate-800';
+  }
+
+  let persen = (keluarBulanIni / currentBudget) * 100;
+  let visualPersen = persen > 100 ? 100 : persen;
+  bar.style.width = visualPersen + '%';
+
+  if (persen < 50) {
+    bar.className = 'h-2.5 rounded-full bg-emerald-500 transition-all duration-500';
+    badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700';
+    badge.textContent = 'Aman (' + Math.round(persen) + '%)';
+  } else if (persen <= 80) {
+    bar.className = 'h-2.5 rounded-full bg-amber-500 transition-all duration-500';
+    badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded bg-amber-100 text-amber-700';
+    badge.textContent = 'Waspada (' + Math.round(persen) + '%)';
+  } else {
+    bar.className = 'h-2.5 rounded-full bg-rose-500 transition-all duration-500';
+    badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded bg-rose-100 text-rose-700';
+    badge.textContent = 'Kritis (' + Math.round(persen) + '%)';
+  }
+}
+
 // ===== INIT =====
 window.onload = function () {
   muatState();
   muatKonfigurasiSync();
+  
+  // Muat Anggaran
+  const savedBudget = localStorage.getItem('BUKU_KAS_BUDGET');
+  if (savedBudget) currentBudget = parseInt(savedBudget, 10) || 0;
+  const inputAnggaran = document.getElementById('inputAnggaran');
+  if (inputAnggaran) inputAnggaran.value = currentBudget > 0 ? currentBudget.toLocaleString('id-ID') : '';
+
   document.getElementById('inputTanggal').value = getTodayLocalYMD();
   renderSemua();
   sinkronAwal();
