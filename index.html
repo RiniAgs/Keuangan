@@ -680,7 +680,8 @@ let isListeningKas = false;
 let voiceModeKas = 'voice';
 let parsedKasData = []; 
 let kasWizard = { step: 'IDLE', data: {} };
-let kasChatLog = []; // State untuk dialog interaktif
+let kasChatLog = [];
+let editingFromVoiceItem = null;
 
 function toYMD(dt) {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -1386,10 +1387,13 @@ function editTransaksi(id) {
   document.getElementById('modalTransaksi').classList.remove('hidden');
   setTimeout(() => document.getElementById('modalTransaksiContent').classList.remove('translate-y-full'), 10);
 }
+
 function tutupModalTransaksi() {
+  editingFromVoiceItem = null;
   document.getElementById('modalTransaksiContent').classList.add('translate-y-full');
   setTimeout(() => document.getElementById('modalTransaksi').classList.add('hidden'), 300);
 }
+
 function setTipe(tipe) {
   document.getElementById('inputTipe').value = tipe;
   const a = document.getElementById('btnTipeMasuk'), b = document.getElementById('btnTipeKeluar'), c = document.getElementById('btnTipeTabungan');
@@ -1452,6 +1456,8 @@ function simpanTransaksi(e) {
 
   if (savedItem) pastikanItemTerlihat([savedItem]); else renderSemua();
 
+  const sisaPending = hapusItemPendingYangDiedit();
+
   if (btn) {
     btn.textContent = '✅ Tersimpan';
     setTimeout(() => {
@@ -1459,9 +1465,21 @@ function simpanTransaksi(e) {
       btn.textContent = btn.dataset.oldText || 'Simpan Transaksi';
       btn.classList.remove('btn-clicked');
       tutupModalTransaksi();
+      if (sisaPending > 0) {
+        setTimeout(() => {
+          bukaModalVoiceKas();
+          tampilkanKonfirmasi('📌 Sisa Pending');
+        }, 350);
+      }
     }, 600);
   } else {
     tutupModalTransaksi();
+    if (sisaPending > 0) {
+      setTimeout(() => {
+        bukaModalVoiceKas();
+        tampilkanKonfirmasi('📌 Sisa Pending');
+      }, 350);
+    }
   }
 }
 
@@ -2356,14 +2374,17 @@ function tampilkanKonfirmasi(sumber) {
 }
 
 function bukaModalDariVoice(idx = 0) {
-  let dataToEdit = (parsedKasData && parsedKasData[idx]) || (parsedKasData && parsedKasData[0]) || kasWizard.data;
+  let dataToEdit = parsedKasData[idx] || parsedKasData[0] || kasWizard.data;
   if (!dataToEdit || (!dataToEdit.nominal && !dataToEdit.keterangan)) {
     showToast('Tidak ada data yang bisa diedit.', 'error');
     return;
   }
 
+  // Ingat item yang sedang diedit (displice nanti saat save sukses)
+  editingFromVoiceItem = dataToEdit;
+
   tutupModalVoiceKas(false);
-  
+
   // Kalau Tagihan/Hutang/Piutang, buka modal Tagihan
   if (['hutang', 'piutang', 'tagihan'].includes(dataToEdit.intent)) {
     bukaModalTagihan();
@@ -2376,29 +2397,35 @@ function bukaModalDariVoice(idx = 0) {
     return;
   }
 
-  // Tentukan tipe untuk transaksi biasa
+  // Transaksi biasa
   let tipe = 'Pengeluaran';
   if (dataToEdit.intent === 'pemasukan') tipe = 'Pemasukan';
   else if (dataToEdit.intent === 'tabungan') tipe = 'Tabungan';
 
-  // Buka Form Manual
   bukaModalTransaksi(tipe);
 
-  // Isi Form Manual dengan data dari suara
   document.getElementById('inputNominal').value = dataToEdit.nominal ? Number(dataToEdit.nominal).toLocaleString('id-ID') : '';
   document.getElementById('inputKeterangan').value = dataToEdit.keterangan || '';
   if (dataToEdit.tanggal) document.getElementById('inputTanggal').value = dataToEdit.tanggal;
 
-  // Set Kategori
   if (dataToEdit.kategori) {
     let sel = document.getElementById('inputKategori');
-    for(let i=0; i<sel.options.length; i++) {
+    for (let i = 0; i < sel.options.length; i++) {
       if (sel.options[i].value.toLowerCase().includes(dataToEdit.kategori.toLowerCase())) {
-        sel.selectedIndex = i; 
+        sel.selectedIndex = i;
         break;
       }
     }
   }
+}
+
+// Keluarkan item yang diedit dari pending saat form manual berhasil disimpan
+function hapusItemPendingYangDiedit() {
+  if (!editingFromVoiceItem || !parsedKasData || parsedKasData.length === 0) return 0;
+  const idx = parsedKasData.indexOf(editingFromVoiceItem);
+  if (idx !== -1) parsedKasData.splice(idx, 1);
+  editingFromVoiceItem = null;
+  return parsedKasData.length;
 }
 
 function eksekusiKonfirmasiKas() {
@@ -3475,7 +3502,6 @@ if ('serviceWorker' in navigator) {
     console.log('❌ Service Worker Gagal:', err);
   });
 }
-  
 </script>
 </body>
 </html>
