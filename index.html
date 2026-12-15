@@ -278,11 +278,11 @@
 
   <!-- RIWAYAT -->
   <section id="page-riwayat" class="page-section relative">
-    <input type="text" id="cariRiwayat" oninput="renderSemua()" placeholder="Cari keterangan / kategori..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none mb-4">
+    <input type="text" id="cariRiwayat" oninput="renderSemua()" placeholder="Cari transaksi / kategori..." class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs outline-none mb-4">
     <div id="listRiwayat" class="space-y-3 pb-16"></div>
     
     <!-- Tombol Tambah Manual -->
-    <button onclick="bukaModalTransaksi('Pengeluaran')" class="fixed bottom-24 right-5 w-14 h-14 bg-blue-600 text-white rounded-full shadow-lg z-40 flex items-center justify-center text-3xl font-light transition-transform active:scale-95 border-2 border-white" title="Tambah Transaksi Manual">
+    <button id="btnTambahRiwayat" onclick="bukaModalTransaksi('Pengeluaran')" class="fixed bottom-24 right-5 w-14 h-14 bg-blue-600 text-white rounded-full shadow-lg z-40 flex items-center justify-center text-3xl font-light transition-transform active:scale-95 border-2 border-white" title="Tambah Transaksi Manual">
       +
     </button>
   </section>
@@ -572,7 +572,7 @@
 
 <nav class="bottom-nav max-w-lg mx-auto">
   <a class="nav-item active" onclick="bukaHalaman('beranda')" id="navBtn_beranda"><span class="nav-icon">🏠</span><span>Beranda</span></a>
-  <a class="nav-item" onclick="bukaHalaman('riwayat')" id="navBtn_riwayat"><span class="nav-icon">🧾</span><span>Riwayat</span></a>
+  <a class="nav-item" onclick="bukaHalaman('riwayat')" id="navBtn_riwayat"><span class="nav-icon">🧾</span><span>Transaksi</span></a>
       <a class="nav-item" onclick="bukaHalaman('tagihan')" id="navBtn_tagihan">
       <div class="relative flex justify-center">
         <span class="nav-icon">📅</span>
@@ -775,7 +775,8 @@ function muatKonfigurasiSync() {
       const p = JSON.parse(d); 
       pendingDeletedIds = { 
         listKas: Array.isArray(p.listKas) ? p.listKas : [],
-        tagihanList: Array.isArray(p.tagihanList) ? p.tagihanList : []
+        tagihanList: Array.isArray(p.tagihanList) ? p.tagihanList : [],
+        kamusList: Array.isArray(p.kamusList) ? p.kamusList : []
       }; 
     }
   } catch (e) {}
@@ -1224,7 +1225,7 @@ function bukaHalaman(nama) {
   }
 
   // Sembunyikan tombol tambah manual (jika pindah halaman)
-  const btnTambahRiwayat = document.querySelector('#page-riwayat button');
+  const btnTambahRiwayat = document.getElementById('btnTambahRiwayat');
   if (btnTambahRiwayat) {
     if (nama === 'riwayat') btnTambahRiwayat.classList.remove('hidden');
     else btnTambahRiwayat.classList.add('hidden');
@@ -1897,6 +1898,10 @@ function bukaVoiceDenganLogin() {
 }
 
 function bukaModalVoiceKas() {
+  kasWizard = { step: 'IDLE', data: {} };
+  parsedKasData = [];
+  document.getElementById('btnKonfirmasiKas').classList.add('hidden');
+  document.getElementById('btnEditKas').classList.add('hidden');
   document.getElementById('modalVoiceKas').classList.remove('hidden');
   setTimeout(() => document.getElementById('modalVoiceKasContent').classList.remove('translate-y-full'), 10);
   switchModeKas('voice');
@@ -1905,6 +1910,8 @@ function bukaModalVoiceKas() {
 function tutupModalVoiceKas() {
   hentikanMendengarKas();
   kasChatLog = [];
+  kasWizard = { step: 'IDLE', data: {} };
+  parsedKasData = [];
   document.getElementById('modalVoiceKasContent').classList.add('translate-y-full');
   setTimeout(() => document.getElementById('modalVoiceKas').classList.add('hidden'), 300);
 }
@@ -2021,7 +2028,7 @@ function hentikanMendengarKas() {
 function cekPerintahGlobalKas(teks) {
   const t = (teks || '').trim().toLowerCase();
 
-  if (/^(batal|ulang|ulangi|reset|salah|gajadi|ga jadi)$/i.test(t)) {
+  if (/^(batal|batalin|ulang|ulangi|ulangin|reset|gajadi|ga jadi)\b/i.test(t) || /^salah$/i.test(t)) {
     kasWizard = { step: 'IDLE', data: {} };
     parsedKasData = [];
     kasChatLog = [];
@@ -2188,6 +2195,7 @@ function cekKelengkapanData(data, listData, sumber) {
   }
 
   parsedKasData = listData;
+  kasWizard = { step: 'IDLE', data: {} };
   tampilkanKonfirmasi(sumber);
 }
 
@@ -2308,7 +2316,21 @@ function bukaModalDariVoice() {
 
   tutupModalVoiceKas();
   
-  // Tentukan tipe
+  // Kalau Tagihan/Hutang/Piutang, buka modal Tagihan
+  if (['hutang', 'piutang', 'tagihan'].includes(dataToEdit.intent)) {
+    bukaModalTagihan();
+    const tipeTagihan = dataToEdit.intent === 'piutang' ? 'Piutang' : 'Hutang';
+    setTipeTagihan(tipeTagihan);
+    document.getElementById('inputNamaTagihan').value = dataToEdit.keterangan || '';
+    document.getElementById('inputNominalTagihan').value = dataToEdit.nominal ? Number(dataToEdit.nominal).toLocaleString('id-ID') : '';
+    if (dataToEdit.tanggal) document.getElementById('inputTanggalTagihan').value = dataToEdit.tanggal;
+    if (dataToEdit.jatuhTempo) document.getElementById('inputTempoTagihan').value = dataToEdit.jatuhTempo;
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    return;
+  }
+
+  // Tentukan tipe untuk transaksi biasa
   let tipe = 'Pengeluaran';
   if (dataToEdit.intent === 'pemasukan') tipe = 'Pemasukan';
   else if (dataToEdit.intent === 'tabungan') tipe = 'Tabungan';
@@ -2401,6 +2423,7 @@ function eksekusiKonfirmasiKas() {
 
   parsedKasData = [];
   kasChatLog = [];
+  kasWizard = { step: 'IDLE', data: {} };
 
   if (savedListKas.length > 0) {
     pastikanItemTerlihat(savedListKas);
@@ -2473,31 +2496,26 @@ function parseTeksKasLokal(teks) {
     
     // PERBAIKAN 2: Cari SEMUA angka dan unitnya (bisa menjumlahkan "2 juta 455 ribu")
     const regexNum = /(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(juta|jt|ribu|rb|k)?/gi;
+    const matches = [];
     let m;
-    
     while ((m = regexNum.exec(segT)) !== null) {
-        let numStr = m[1];
-        let unit = m[2] ? m[2].toLowerCase() : '';
-        
-        // Bersihkan titik/koma ribuan
-        let num = parseFloat(numStr.replace(/[.,]/g, ''));
-        
-        // Deteksi desimal (misal: 2.5jt atau 2,5jt) yang bukan pemisah ribuan
-        if ((numStr.includes('.') || numStr.includes(',')) && !/\.\d{3}/.test(numStr) && !/,\d{3}/.test(numStr)) {
-             num = parseFloat(numStr.replace(',', '.'));
-        }
-
-        if (unit === 'juta' || unit === 'jt') num *= 1000000;
-        else if (unit === 'ribu' || unit === 'rb' || unit === 'k') num *= 1000;
-        
-        if (!isNaN(num) && num > 0) {
-            nominal += num;
-            nominalDitemukan = true;
-        }
-        
-        // Hapus angka dari teks agar tidak mengotori keterangan
-        segT = segT.replace(m[0], ' ');
+      matches.push({ full: m[0], numStr: m[1], unit: m[2] ? m[2].toLowerCase() : '' });
     }
+    matches.forEach(mt => {
+      let numStr = mt.numStr;
+      let unit = mt.unit;
+      let num = parseFloat(numStr.replace(/[.,]/g, ''));
+      if ((numStr.includes('.') || numStr.includes(',')) && !/\.\d{3}/.test(numStr) && !/,\d{3}/.test(numStr)) {
+        num = parseFloat(numStr.replace(',', '.'));
+      }
+      if (unit === 'juta' || unit === 'jt') num *= 1000000;
+      else if (unit === 'ribu' || unit === 'rb' || unit === 'k') num *= 1000;
+      if (!isNaN(num) && num > 0) {
+        nominal += num;
+        nominalDitemukan = true;
+      }
+      segT = segT.replace(mt.full, ' ');
+    });
 
     let intent = detectJenisDariKamus(segT);
     if (!intent) {
