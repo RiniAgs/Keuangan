@@ -2575,6 +2575,7 @@ async function tesMegaMegaKas() {
   const backupTrash = localStorage.getItem(TRASH_KEY);
   const backupLastSync = localStorage.getItem(LAST_SYNC_KEY);
   const backupLogin = localStorage.getItem(LOGIN_LAST_OPEN_KEY);
+  const backupBudget = localStorage.getItem('BUKU_KAS_BUDGET');
   const originalFetch = window.fetch;
   const originalKompres = window.kompresGambarStruk;
 
@@ -2732,6 +2733,112 @@ async function tesMegaMegaKas() {
     cek("Filter Kategori Transportasi", document.getElementById('listRiwayat').innerHTML.includes('Bensin'));
     setFilterKategori('semua');
 
+    // ==========================================
+    // FASE 6: LOGIN SESSION
+    // ==========================================
+    console.log("\n📌 FASE 6: Login Session");
+
+    // Pastikan login aktif
+    syncConfig.webAppUrl = 'https://dummy.com';
+    syncConfig.apiToken = 'DUMMY_TOKEN';
+    localStorage.setItem(LOGIN_LAST_OPEN_KEY, Date.now().toString());
+    cek("isLoggedIn() true saat sesi aktif", isLoggedIn() === true);
+
+    // Simulasi expired: timestamp 4 hari lalu
+    const fourDaysAgo = (Date.now() - 4 * 24 * 60 * 60 * 1000).toString();
+    localStorage.setItem(LOGIN_LAST_OPEN_KEY, fourDaysAgo);
+    checkLoginSession();
+    cek("checkLoginSession() hapus token saat expired", syncConfig.apiToken === '' && localStorage.getItem(LOGIN_LAST_OPEN_KEY) === null);
+
+    // Restore login untuk fase berikutnya
+    syncConfig.apiToken = 'DUMMY_TOKEN';
+    localStorage.setItem(LOGIN_LAST_OPEN_KEY, Date.now().toString());
+    cek("isLoggedIn() true setelah restore", isLoggedIn() === true);
+
+    // ==========================================
+    // FASE 7: KAMUS & KANDIDAT
+    // ==========================================
+    console.log("\n📌 FASE 7: Kamus & Kandidat");
+
+    state.kamusList = []; // reset agar default kamus dipakai
+    cek("cariKategoriDariKamus('bensin')", cariKategoriDariKamus("bensin") === "Transportasi");
+    cek("cariKategoriDariKamus('makan siang')", cariKategoriDariKamus("makan siang") === "Makanan & Minuman");
+    cek("detectJenisDariKamus('hutang ke budi')", detectJenisDariKamus("hutang ke budi") === "hutang");
+    cek("detectJenisDariKamus('pinjemin uang')", detectJenisDariKamus("pinjemin uang") === "piutang");
+
+    // tambahKamusOtomatis
+    const kamusLenBefore = (state.kamusList || []).length;
+    tambahKamusOtomatis("Kopi Kenangan", "Makanan & Minuman");
+    cek("tambahKamusOtomatis menambah entri", (state.kamusList || []).length === kamusLenBefore + 1);
+
+    const kamusLenBefore2 = (state.kamusList || []).length;
+    tambahKamusOtomatis("Barang Aneh", "Lainnya");
+    cek("tambahKamusOtomatis skip kategori Lainnya", (state.kamusList || []).length === kamusLenBefore2);
+
+    // Kandidat keterangan: exact match
+    const cekKetExact = cariKandidatKeterangan("bensin");
+    cek("cariKandidatKeterangan exact match 'bensin'", !!cekKetExact.exact && cekKetExact.exact.toLowerCase() === "bensin");
+
+    // Kandidat keterangan: tidak ditemukan -> kosong
+    const cekKetKosong = cariKandidatKeterangan("zzzzzz");
+    cek("cariKandidatKeterangan tidak ada match", cekKetKosong.exact === null && cekKetKosong.kandidat.length === 0);
+
+    // ==========================================
+    // FASE 8: RESET WIZARD & EDIT FORM
+    // ==========================================
+    console.log("\n📌 FASE 8: Reset Wizard & Edit Form");
+
+    // Test reset setelah simpan lewat eksekusiKonfirmasiKas
+    parsedKasData = [{ intent: 'pengeluaran', nominal: 12345, keterangan: 'Test Reset Wizard', kategori: 'Lainnya', tanggal: getTodayLocalYMD() }];
+    kasWizard = { step: 'ASK_TIPE', data: { nominal: 12345 } };
+    document.getElementById('btnKonfirmasiKas').disabled = false;
+    eksekusiKonfirmasiKas();
+    await delay(50);
+    cek("kasWizard reset ke IDLE setelah simpan", kasWizard.step === 'IDLE');
+    cek("parsedKasData kosong setelah simpan", parsedKasData.length === 0);
+
+    // Tunggu modal voice & tombol cleanup selesai
+    await delay(1400);
+
+    // Test bukaModalDariVoice untuk transaksi biasa
+    parsedKasData = [{ intent: 'pengeluaran', nominal: 25000, keterangan: 'Test Voice Edit', kategori: 'Makanan & Minuman', tanggal: getTodayLocalYMD() }];
+    bukaModalDariVoice();
+    await delay(100);
+    cek("bukaModalDariVoice buka modalTransaksi", !document.getElementById('modalTransaksi').classList.contains('hidden'));
+    tutupModalTransaksi();
+    await delay(400);
+
+    // Test bukaModalDariVoice untuk hutang -> harus buka modalTagihan
+    parsedKasData = [{ intent: 'hutang', nominal: 50000, keterangan: 'Hutang Test', kategori: 'Lainnya', tanggal: getTodayLocalYMD(), jatuhTempo: getTodayLocalYMD() }];
+    bukaModalDariVoice();
+    await delay(100);
+    cek("bukaModalDariVoice untuk hutang buka modalTagihan", !document.getElementById('modalTagihan').classList.contains('hidden'));
+    tutupModalTagihan();
+    await delay(400);
+
+    // ==========================================
+    // FASE 9: AUTO VISIBILITY & ANTI DOBEL
+    // ==========================================
+    console.log("\n📌 FASE 9: Auto Visibility & Anti Dobel");
+
+    // pastikanItemTerlihat harus reset filter yang tidak cocok
+    setFilterTipe('Pemasukan');
+    cek("Filter tipe di-set Pemasukan", filterTipeAktif === 'Pemasukan');
+    pastikanItemTerlihat([{ tanggal: getTodayLocalYMD(), tipe: 'Pengeluaran', kategori: 'Transportasi', pemilik: 'Bersama' }]);
+    cek("pastikanItemTerlihat reset filter tipe ke 'semua'", filterTipeAktif === 'semua');
+
+    // Anti dobel klik simpan
+    const listKasBeforeDobel = state.listKas.length;
+    bukaModalTransaksi('Pengeluaran');
+    document.getElementById('inputNominal').value = '10.000';
+    document.getElementById('inputKeterangan').value = 'Anti Dobel Test';
+    document.getElementById('inputKategori').value = 'Lainnya';
+    simpanTransaksi({ preventDefault: () => {} });
+    simpanTransaksi({ preventDefault: () => {} }); // immediate, tombol masih disabled
+    await delay(100);
+    cek("Anti dobel klik simpan (hanya 1 tersimpan)", state.listKas.length === listKasBeforeDobel + 1);
+    await delay(700); // tunggu modal transaksi tutup
+
   } catch (err) {
     console.error("💥 ERROR FATAL SAAT PENGUJIAN:", err);
     gagal++;
@@ -2747,6 +2854,12 @@ async function tesMegaMegaKas() {
     if (backupTrash) localStorage.setItem(TRASH_KEY, backupTrash); else localStorage.removeItem(TRASH_KEY);
     if (backupLastSync) localStorage.setItem(LAST_SYNC_KEY, backupLastSync); else localStorage.removeItem(LAST_SYNC_KEY);
     if (backupLogin) localStorage.setItem(LOGIN_LAST_OPEN_KEY, backupLogin); else localStorage.removeItem(LOGIN_LAST_OPEN_KEY);
+    if (backupBudget) localStorage.setItem('BUKU_KAS_BUDGET', backupBudget); else localStorage.removeItem('BUKU_KAS_BUDGET');
+
+    clearTimeout(syncDebounceTimer);
+    syncDebounceTimer = null;
+    clearTimeout(syncRetryTimer);
+    syncRetryTimer = null;
 
     window.fetch = originalFetch;
     if (originalKompres) window.kompresGambarStruk = originalKompres;
