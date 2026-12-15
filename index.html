@@ -2908,6 +2908,94 @@ async function tesMegaMegaKas() {
     cek("Anti dobel klik simpan (hanya 1 tersimpan)", state.listKas.length === listKasBeforeDobel + 1);
     await delay(700); // tunggu modal transaksi tutup
 
+    // ==========================================
+    // FASE 10: PERINTAH GLOBAL, EDIT PENDING & KLARIFIKASI
+    // ==========================================
+    console.log("\n📌 FASE 10: Perintah Global & Edit Pending");
+
+    // 10.1 Perintah edit toleran mis-hearing
+    parsedKasData = [{ intent: 'pengeluaran', nominal: 12345, keterangan: 'Indomaret', kategori: 'Belanja Harian', tanggal: getTodayLocalYMD() }];
+    kasWizard = { step: 'IDLE', data: {} };
+    editingFromVoiceItem = null;
+
+    cek("Perintah 'edit com' dikenali", cekPerintahGlobalKas("edit com") === true);
+    tutupModalTransaksi(); await delay(350);
+
+    cek("Perintah 'edit form' dikenali", cekPerintahGlobalKas("edit form") === true);
+    tutupModalTransaksi(); await delay(350);
+
+    cek("Perintah 'edit transaksi Indomaret' dikenali", cekPerintahGlobalKas("edit transaksi Indomaret") === true);
+    tutupModalTransaksi(); await delay(350);
+
+    parsedKasData = [];
+    cek("Perintah 'edit com' diabaikan saat tidak ada pending", cekPerintahGlobalKas("edit com") === false);
+
+    // 10.2 Edit pending tidak menghilangkan item lain
+    const itemA = { intent: 'pengeluaran', nominal: 10000, keterangan: 'Item A', kategori: 'Lainnya', tanggal: getTodayLocalYMD() };
+    const itemB = { intent: 'pengeluaran', nominal: 20000, keterangan: 'Item B', kategori: 'Lainnya', tanggal: getTodayLocalYMD() };
+    parsedKasData = [itemA, itemB];
+    kasWizard = { step: 'IDLE', data: {} };
+    editingFromVoiceItem = null;
+
+    bukaModalDariVoice(1);
+    await delay(50);
+    cek("editingFromVoiceItem = Item B", !!(editingFromVoiceItem && editingFromVoiceItem.nominal === 20000));
+    const sisaSetelahHapus = hapusItemPendingYangDiedit();
+    cek("hapusItemPendingYangDiedit sisa 1 (Item A)", sisaSetelahHapus === 1 && parsedKasData.length === 1 && parsedKasData[0].nominal === 10000);
+    tutupModalTransaksi();
+    await delay(350);
+
+    // 10.3 Tutup modal tidak menghapus percakapan
+    kasChatLog = [{ role: 'user', text: 'halo' }];
+    parsedKasData = [{ intent: 'pengeluaran', nominal: 5000, keterangan: 'X', kategori: 'Lainnya', tanggal: getTodayLocalYMD() }];
+    kasWizard = { step: 'ASK_TIPE', data: { nominal: 5000 } };
+
+    tutupModalVoiceKas();
+    await delay(50);
+    cek("Tutup tanpa reset mempertahankan chatLog", kasChatLog.length === 1);
+    cek("Tutup tanpa reset mempertahankan parsedKasData", parsedKasData.length === 1);
+    cek("Tutup tanpa reset mempertahankan kasWizard", kasWizard.step === 'ASK_TIPE');
+
+    tutupModalVoiceKas(true);
+    await delay(400);
+    cek("Tutup dengan reset membersihkan state", kasChatLog.length === 0 && parsedKasData.length === 0 && kasWizard.step === 'IDLE');
+
+    // 10.4 Buka modal lagi setelah ditutup tidak sengaja
+    parsedKasData = [{ intent: 'pengeluaran', nominal: 7500, keterangan: 'Y', kategori: 'Lainnya', tanggal: getTodayLocalYMD() }];
+    bukaModalVoiceKas();
+    await delay(50);
+    cek("Buka modal lagi menampilkan tombol Simpan", !document.getElementById('btnKonfirmasiKas').classList.contains('hidden'));
+    cek("Buka modal lagi menampilkan tombol Edit", !document.getElementById('btnEditKas').classList.contains('hidden'));
+    tutupModalVoiceKas(true);
+    await delay(400);
+
+    // 10.5 Groq klarifikasi tidak menimpa pending
+    parsedKasData = [{ intent: 'pengeluaran', nominal: 11111, keterangan: 'Pending Tetap', kategori: 'Lainnya', tanggal: getTodayLocalYMD() }];
+    kasWizard = { step: 'IDLE', data: {} };
+    document.getElementById('btnKonfirmasiKas').classList.remove('hidden');
+    document.getElementById('btnEditKas').classList.remove('hidden');
+
+    const fetchKlarifikasi = window.fetch;
+    window.fetch = async () => ({
+      json: async () => ({ success: true, data: { data: {}, reply: 'Mau edit transaksi apa?' } })
+    });
+    await prosesTeksKas('bla bla');
+    window.fetch = fetchKlarifikasi;
+
+    cek("Groq klarifikasi tidak menimpa pending", parsedKasData.length === 1 && parsedKasData[0].nominal === 11111);
+    cek("Tombol tetap terlihat setelah klarifikasi", !document.getElementById('btnKonfirmasiKas').classList.contains('hidden'));
+
+    // 10.6 Edit hutang membuka modalTagihan
+    parsedKasData = [{ intent: 'hutang', nominal: 50000, keterangan: 'Hutang Test', kategori: 'Lainnya', tanggal: getTodayLocalYMD(), jatuhTempo: getTodayLocalYMD() }];
+    editingFromVoiceItem = null;
+    bukaModalDariVoice(0);
+    await delay(50);
+    cek("Edit hutang membuka modalTagihan", !document.getElementById('modalTagihan').classList.contains('hidden'));
+    cek("Edit hutang tidak membuka modalTransaksi", document.getElementById('modalTransaksi').classList.contains('hidden'));
+    cek("Nama tagihan terisi", document.getElementById('inputNamaTagihan').value === 'Hutang Test');
+    tutupModalTagihan();
+    await delay(400);
+
   } catch (err) {
     console.error("💥 ERROR FATAL SAAT PENGUJIAN:", err);
     gagal++;
@@ -2929,6 +3017,11 @@ async function tesMegaMegaKas() {
     syncDebounceTimer = null;
     clearTimeout(syncRetryTimer);
     syncRetryTimer = null;
+
+    editingFromVoiceItem = null;
+    tutupModalVoiceKas(true);
+    tutupModalTransaksi();
+    tutupModalTagihan();
 
     window.fetch = originalFetch;
     if (originalKompres) window.kompresGambarStruk = originalKompres;
