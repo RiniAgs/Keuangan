@@ -1934,8 +1934,9 @@ function tambahChatKas(role, text, quickReplies = []) {
   const div = document.createElement('div');
   div.className = isUser ? 'flex justify-end' : 'flex justify-start';
   
-  let innerHtml = `<div class="${isUser ? 'bg-orange-500 text-white rounded-tr-sm' : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'} text-xs px-3 py-2 rounded-2xl max-w-[85%] shadow-sm">
-    ${esc(text)}`;
+  const safeText = esc(text).replace(/\n/g, '<br>');
+  let innerHtml = `<div class="${isUser ? 'bg-orange-500 text-white rounded-tr-sm' : 'bg-white border border-slate-200 text-slate-800 rounded-tl-sm'} text-xs px-3 py-2 rounded-2xl max-w-[85%] shadow-sm leading-relaxed">
+    ${safeText}`;
 
   if (quickReplies.length > 0) {
     innerHtml += `<div class="flex flex-wrap gap-2 mt-2 pt-2 border-t border-slate-200/50">`;
@@ -2263,16 +2264,35 @@ function prosesJawabanWizard(teks) {
 }
 
 function tampilkanKonfirmasi(sumber) {
-  let ringkasanHtml = `<span class="text-[9px] bg-slate-200 text-slate-600 px-1.5 py-0.5 rounded mb-1 inline-block">Diproses oleh: ${sumber}</span><br>Saya mendengar <b>${parsedKasData.length} transaksi</b>:<br><ul class="list-disc pl-4 mt-1">`;
-  parsedKasData.forEach(p => {
-    let labelTipe = p.intent === 'pemasukan' ? 'Masuk' : p.intent === 'tabungan' ? 'Tabungan' : 'Keluar';
-    ringkasanHtml += `<li><b>${labelTipe}</b>: Rp ${Number(p.nominal).toLocaleString('id-ID')} (${esc(p.keterangan || 'Tanpa Ket')} - ${p.kategori}) <i>tgl ${p.tanggal}</i></li>`;
-  });
-  ringkasanHtml += `</ul><br>Apakah data ini sudah benar? (Ketik "Edit" untuk ubah manual)`;
+  const lines = [];
+  lines.push(`🔎 Diproses oleh: ${sumber}`);
+  lines.push('');
+  lines.push(`📝 Rangkuman Transaksi (${parsedKasData.length}):`);
 
-  tambahChatKas('system', ringkasanHtml.replace(/<[^>]*>?/gm, ''));
-  
-  // Munculkan kedua tombol
+  parsedKasData.forEach((p, idx) => {
+    let labelTipe = '⬆️ Keluar';
+    if (p.intent === 'pemasukan') labelTipe = '⬇️ Masuk';
+    else if (p.intent === 'tabungan') labelTipe = '💰 Tabungan';
+    else if (p.intent === 'hutang') labelTipe = '📤 Hutang';
+    else if (p.intent === 'piutang') labelTipe = '📥 Piutang';
+    else if (p.intent === 'tagihan') labelTipe = '🧾 Tagihan';
+
+    lines.push(`${idx + 1}. ${labelTipe}: Rp ${Number(p.nominal || 0).toLocaleString('id-ID')}`);
+    lines.push(`   • Keterangan : ${p.keterangan || '-'}`);
+    lines.push(`   • Kategori   : ${p.kategori || 'Lainnya'}`);
+    lines.push(`   • Tanggal    : ${formatTanggal(p.tanggal || getTodayLocalYMD())}`);
+    if (p.jatuhTempo) {
+      lines.push(`   • Jatuh Tempo: ${formatTanggal(p.jatuhTempo)}`);
+    }
+    if (idx < parsedKasData.length - 1) lines.push('');
+  });
+
+  lines.push('');
+  lines.push('Apakah data sudah benar?');
+  lines.push('Tekan ✅ Simpan, atau 📝 Edit Form jika ada yang salah.');
+
+  tambahChatKas('system', lines.join('\n'));
+
   document.getElementById('btnKonfirmasiKas').classList.remove('hidden');
   document.getElementById('btnEditKas').classList.remove('hidden');
   document.getElementById('statusVoiceKas').textContent = 'Pilih Simpan atau Edit.';
