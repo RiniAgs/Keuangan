@@ -2210,12 +2210,9 @@ function parseTeksKasLokal(teks) {
     if (keterangan) keterangan = keterangan.charAt(0).toUpperCase() + keterangan.slice(1);
     
     // Hanya anggap valid jika ada nominalnya, ATAU ada intent yang jelas
-    if (nominalDitemukan && (keterangan || intent)) {
+    // Izinkan nominal saja (mis. "50 ribu") agar Wizard bisa menanyakan tipe & keterangan
+    if (nominalDitemukan || (intent && keterangan)) {
       hasil.push({ intent, nominal, keterangan, kategori, tanggal });
-    } else if (intent && keterangan) {
-      hasil.push({ intent, nominal: 0, keterangan, kategori, tanggal });
-    } else if (!intent && !nominalDitemukan) {
-      // Jika tidak ada nominal dan tidak ada intent (cuma teks random), abaikan
     }
   });
 
@@ -2237,24 +2234,28 @@ async function tesMegaMegaKas() {
     else { console.error(`❌ [GAGAL] ${nama}`); gagal++; }
   };
 
-  // 1. BACKUP DATA ASLI & MATIKAN SYNC
+  // 1. BACKUP SEMUA DATA & STATE
   const backupState = JSON.parse(JSON.stringify(state));
+  const backupSyncConfig = JSON.parse(JSON.stringify(syncConfig));
   const backupStorage = localStorage.getItem(STORAGE_KEY);
+  const backupConfigRaw = localStorage.getItem(SYNC_CONFIG_KEY);
   const backupQueue = localStorage.getItem(SYNC_QUEUE_KEY);
   const backupDeleted = localStorage.getItem(DELETED_IDS_KEY);
   const backupTrash = localStorage.getItem(TRASH_KEY);
   const backupLastSync = localStorage.getItem(LAST_SYNC_KEY);
-  
-  // Matikan sync agar tidak nembak ke Spreadsheet asli
+  const backupLogin = localStorage.getItem(LOGIN_LAST_OPEN_KEY);
   const originalFetch = window.fetch;
+  const originalKompres = window.kompresGambarStruk;
+
+  // 2. MOCK FETCH (AI & Sync)
   window.fetch = async (url, options) => {
-    // Mock respons AI & Sync
-    let body = JSON.parse(options.body);
+    let body = {};
+    try { body = JSON.parse(options.body); } catch(e) {}
     if (body.action === 'groq') {
       return { json: async () => ({ success: true, data: { data: { intent: 'pengeluaran', nominal: 50000, keterangan: 'Bensin', kategori: 'Transportasi' } } }) };
     }
     if (body.action === 'scan_struk') {
-      return { json: async () => ({ success: true, data: { nominal: 120000, keterangan: 'Belanja Bulanan', kategori: 'Belanja Harian', tanggal: getTodayLocalYMD() } }) };
+      return { json: async () => ({ success: true, data: { nominal: 120000, keterangan: 'Belanja Bulanan', kategori: 'Belanja Harian', tanggal: getTodayLocalYMD(), items: [{nama:'Beras', qty:1, harga:120000}] } }) };
     }
     if (body.action === 'get') {
       return { json: async () => ({ success: true, state: { listKas: [], tagihanList: [] } }) };
@@ -2262,16 +2263,19 @@ async function tesMegaMegaKas() {
     return { json: async () => ({ success: true }) };
   };
 
+  // 3. RESET STATE & STORAGE
   state = { listKas: [], tagihanList: [] };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   syncQueue = [];
   pendingDeletedIds = { listKas: [], tagihanList: [] };
   trashBin = [];
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   localStorage.setItem(SYNC_QUEUE_KEY, '[]');
   localStorage.setItem(DELETED_IDS_KEY, '{}');
   localStorage.setItem(TRASH_KEY, '[]');
   
-  // Reset Filter
+  periodeKas = 'bulanan';
+  filterTipeAktif = 'semua';
+  filterKategoriAktif = 'semua';
   setPeriodeKas('bulanan');
   setFilterTipe('semua');
   setFilterKategori('semua');
@@ -2279,40 +2283,35 @@ async function tesMegaMegaKas() {
 
   try {
     // ==========================================
-    // FASE 1: UI & CRUD DASAR (KAS)
+    // FASE 1: CRUD BUKU KAS
     // ==========================================
     console.log("\n📌 FASE 1: CRUD Buku Kas");
-    bukaHalaman('beranda'); await delay(100);
+    bukaHalaman('beranda'); await delay(50);
     
-    // Tambah Pemasukan
     bukaModalTransaksi('Pemasukan');
     document.getElementById('inputNominal').value = '5.000.000';
     document.getElementById('inputKeterangan').value = 'Gaji';
     document.getElementById('inputKategori').value = 'Gaji / Pemasukan';
     simpanTransaksi({ preventDefault: () => {} });
-    await delay(100);
+    await delay(50);
     cek("Tambah Pemasukan", state.listKas.length === 1 && state.listKas[0].nominal === 5000000);
 
-    // Tambah Pengeluaran
     bukaModalTransaksi('Pengeluaran');
     document.getElementById('inputNominal').value = '150.000';
     document.getElementById('inputKeterangan').value = 'Bensin';
     document.getElementById('inputKategori').value = 'Transportasi';
     simpanTransaksi({ preventDefault: () => {} });
-    await delay(100);
+    await delay(50);
     cek("Tambah Pengeluaran", state.listKas.length === 2);
 
-    // Tambah Tabungan
     bukaModalTransaksi('Tabungan');
     document.getElementById('inputNominal').value = '1.000.000';
     document.getElementById('inputKeterangan').value = 'Nabung';
     document.getElementById('inputKategori').value = 'Tabungan (Cash)';
     simpanTransaksi({ preventDefault: () => {} });
-    await delay(100);
+    await delay(50);
     cek("Tambah Tabungan", state.listKas.length === 3 && state.listKas[2].tipe === 'Tabungan');
 
-    // Cek Saldo (Pemasukan - Pengeluaran - Tabungan)
-    // 5.000.000 - 150.000 - 1.000.000 = 3.850.000
     let txtSaldo = document.getElementById('txtSaldo').textContent.replace(/[^0-9]/g, '');
     cek("Hitung Saldo Akurat", txtSaldo === '3850000');
 
@@ -2320,7 +2319,7 @@ async function tesMegaMegaKas() {
     // FASE 2: TAGIHAN / HUTANG
     // ==========================================
     console.log("\n📌 FASE 2: Tagihan & Hutang");
-    bukaHalaman('tagihan'); await delay(100);
+    bukaHalaman('tagihan'); await delay(50);
 
     bukaModalTagihan();
     document.getElementById('inputNamaTagihan').value = 'Hutang Budi';
@@ -2328,132 +2327,106 @@ async function tesMegaMegaKas() {
     document.getElementById('inputTanggalTagihan').value = getTodayLocalYMD();
     document.getElementById('inputTempoTagihan').value = getTodayLocalYMD();
     simpanTagihan({ preventDefault: () => {} });
-    await delay(100);
+    await delay(50);
     cek("Tambah Tagihan", state.tagihanList.length === 1);
 
-    // Lunasi
     const idTagihan = state.tagihanList[0].id;
     lunasiTagihan(idTagihan);
     document.getElementById('confirmYesBtn').click();
-    await delay(100);
+    await delay(50);
     cek("Lunasi Tagihan", state.tagihanList[0].status === 'Lunas');
-
-    // Cek Badge Notif (Karena sudah lunas, harusnya 0 / hidden)
     cek("Badge Notif Hilang", document.getElementById('badgeNotifTagihan').classList.contains('hidden'));
 
     // ==========================================
     // FASE 3: AI VISION (SCAN STRUK)
     // ==========================================
     console.log("\n📌 FASE 3: Scan Struk (Mock AI)");
-    
-    // Simpan config asli
-    const backupConfigAI = JSON.parse(JSON.stringify(syncConfig));
-    // ISI TOKEN PALSU AGAR LOLOS VALIDASI
+    // Simulasi login & URL aktif
     syncConfig.webAppUrl = 'https://dummy.com';
     syncConfig.apiToken = 'DUMMY_TOKEN';
+    localStorage.setItem(LOGIN_LAST_OPEN_KEY, Date.now().toString());
+    // Stub kompres gambar agar tidak memuat base64 dummy ke Image
+    window.kompresGambarStruk = async () => 'data:image/jpeg;base64,dummy';
 
-    bukaModalVoiceKas();
-    await delay(100);
-    
-    // Trik: Mock FileReader agar instan
-    const originalFileReader = window.FileReader;
-    window.FileReader = class {
-      readAsDataURL() {
-        setTimeout(() => {
-          this.onload({ target: { result: 'data:image/jpeg;base64,dummy' } });
-        }, 10);
-      }
-    };
-
-    const mockInput = { files: [{ name: 'struk.jpg', size: 1000 }] };
-    
-    prosesScanStruk(mockInput);
-    await delay(800); // Beri waktu lebih untuk fetch berjalan
-
-    // Cek apakah chat berisi hasil scan
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    bukaModalVoiceKas(); await delay(50);
+    prosesScanStruk({ files: [{ name: 'struk.jpg', size: 1000 }] });
+    await delay(300);
     cek("AI Vision berhasil isi form", document.getElementById('chatKasContainer').innerHTML.includes('120.000'));
-    
-    // Kembalikan FileReader & Config asli
-    window.FileReader = originalFileReader;
-    syncConfig = backupConfigAI;
-    tutupModalVoiceKas();
+    tutupModalVoiceKas(); await delay(50);
 
     // ==========================================
-    // FASE 4: NLP & WIZARD (MULTI ITEM)
+    // FASE 4: NLP & WIZARD
     // ==========================================
     console.log("\n📌 FASE 4: NLP & Wizard");
     const parse1 = parseTeksKasLokal("kemarin beli bensin 50rb dan makan 25rb");
     cek("NLP Multi Item & Tanggal", Array.isArray(parse1) && parse1.length === 2);
 
-    // Wizard: paksa pakai parser lokal agar Groq mock tidak mengisi intent/keterangan
-    const backupUrlWizard = syncConfig.webAppUrl;
+    // Paksa parser lokal (matikan URL sementara)
+    const savedUrl = syncConfig.webAppUrl;
     syncConfig.webAppUrl = '';
-    bukaModalVoiceKas();
+    parsedKasData = [];
     kasWizard = { step: 'IDLE', data: {} };
+    document.getElementById('btnKonfirmasiKas').classList.add('hidden');
+    document.getElementById('btnEditKas').classList.add('hidden');
+
+    bukaModalVoiceKas(); await delay(50);
     await prosesTeksKas("50 ribu");
     cek("Wizard Deteksi Tipe Kosong", kasWizard.step === 'ASK_TIPE');
 
-    cek("Wizard Masuk Konfirmasi", parsedKasData.length === 1 && parsedKasData[0].nominal === 50000);
-    syncConfig.webAppUrl = backupUrlWizard;
-    tutupModalVoiceKas();
-    
-    // Jawab via tombol cepat
-    jawabCepatKas("Pengeluaran");
-    await delay(100);
+    jawabCepatKas("Pengeluaran"); await delay(50);
     cek("Wizard Lanjut ke Keterangan", kasWizard.step === 'ASK_KETERANGAN');
-    
-    jawabCepatKas("Jajan");
-    await delay(100);
+
+    jawabCepatKas("Jajan"); await delay(50);
     cek("Wizard Masuk Konfirmasi", parsedKasData.length === 1 && parsedKasData[0].nominal === 50000);
-    tutupModalVoiceKas();
+    
+    syncConfig.webAppUrl = savedUrl;
+    tutupModalVoiceKas(); await delay(50);
 
     // ==========================================
-    // FASE 5: FILTER
+    // FASE 5: FILTER GLOBAL
     // ==========================================
     console.log("\n📌 FASE 5: Filter Global");
-    bukaHalaman('riwayat'); await delay(100);
+    bukaHalaman('riwayat'); await delay(50);
     
-    setFilterTipe('Pemasukan'); await delay(100);
+    setFilterTipe('Pemasukan'); await delay(50);
     cek("Filter Tipe Pemasukan", document.getElementById('txtMasukBulanIni').textContent !== 'Rp 0');
     
-    setFilterTipe('Tabungan'); await delay(100);
+    setFilterTipe('Tabungan'); await delay(50);
     cek("Filter Tipe Tabungan", document.getElementById('txtMasukBulanIni').textContent === 'Rp 0');
 
     setFilterTipe('semua');
-    setFilterKategori('Transportasi'); await delay(100);
+    setFilterKategori('Transportasi'); await delay(50);
     cek("Filter Kategori Transportasi", document.getElementById('listRiwayat').innerHTML.includes('Bensin'));
-
     setFilterKategori('semua');
 
   } catch (err) {
     console.error("💥 ERROR FATAL SAAT PENGUJIAN:", err);
     gagal++;
   } finally {
-    // 6. BERSIHKAN & RESTORE
     console.log("\n🧹 Membersihkan data uji...");
     state = backupState;
-    if (backupStorage) localStorage.setItem(STORAGE_KEY, backupStorage);
-    else localStorage.removeItem(STORAGE_KEY);
-    
-    if (backupConfig) localStorage.setItem(SYNC_CONFIG_KEY, backupConfig);
-    else localStorage.removeItem(SYNC_CONFIG_KEY);
-    
+    syncConfig = backupSyncConfig;
+
+    if (backupStorage) localStorage.setItem(STORAGE_KEY, backupStorage); else localStorage.removeItem(STORAGE_KEY);
+    if (backupConfigRaw) localStorage.setItem(SYNC_CONFIG_KEY, backupConfigRaw); else localStorage.removeItem(SYNC_CONFIG_KEY);
     if (backupQueue) localStorage.setItem(SYNC_QUEUE_KEY, backupQueue); else localStorage.removeItem(SYNC_QUEUE_KEY);
     if (backupDeleted) localStorage.setItem(DELETED_IDS_KEY, backupDeleted); else localStorage.removeItem(DELETED_IDS_KEY);
     if (backupTrash) localStorage.setItem(TRASH_KEY, backupTrash); else localStorage.removeItem(TRASH_KEY);
     if (backupLastSync) localStorage.setItem(LAST_SYNC_KEY, backupLastSync); else localStorage.removeItem(LAST_SYNC_KEY);
+    if (backupLogin) localStorage.setItem(LOGIN_LAST_OPEN_KEY, backupLogin); else localStorage.removeItem(LOGIN_LAST_OPEN_KEY);
+
+    window.fetch = originalFetch;
+    if (originalKompres) window.kompresGambarStruk = originalKompres;
+
     muatKonfigurasiSync();
-    
-    window.fetch = originalFetch; // Kembalikan fungsi fetch asli
     renderSemua();
     bukaHalaman('beranda');
-    
+
     console.log("\n========================================");
-    if (gagal === 0) {
-      console.log(`%c🎉 MEGA TEST SELESAI: SEMUA ${lolos} PENGUJIAN LULUS!`, "color: #10b981; font-weight: bold; font-size: 14px;");
-    } else {
-      console.warn(`⚠️ MEGA TEST SELESAI: ${lolos} Lulus, ${gagal} Gagal.`);
-    }
+    if (gagal === 0) console.log(`%c🎉 MEGA TEST SELESAI: SEMUA ${lolos} PENGUJIAN LULUS!`, "color: #10b981; font-weight: bold; font-size: 14px;");
+    else console.warn(`⚠️ MEGA TEST SELESAI: ${lolos} Lulus, ${gagal} Gagal.`);
   }
 }
 
