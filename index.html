@@ -1898,20 +1898,26 @@ function bukaVoiceDenganLogin() {
 }
 
 function bukaModalVoiceKas() {
-  kasWizard = { step: 'IDLE', data: {} };
-  parsedKasData = [];
-  document.getElementById('btnKonfirmasiKas').classList.add('hidden');
-  document.getElementById('btnEditKas').classList.add('hidden');
   document.getElementById('modalVoiceKas').classList.remove('hidden');
   setTimeout(() => document.getElementById('modalVoiceKasContent').classList.remove('translate-y-full'), 10);
   switchModeKas('voice');
+
+  // Kalau masih ada transaksi pending, tampilkan lagi tombol Simpan/Edit
+  if (parsedKasData && parsedKasData.length > 0) {
+    document.getElementById('btnKonfirmasiKas').classList.remove('hidden');
+    document.getElementById('btnEditKas').classList.remove('hidden');
+  }
 }
 
-function tutupModalVoiceKas() {
+function tutupModalVoiceKas(reset = false) {
   hentikanMendengarKas();
-  kasChatLog = [];
-  kasWizard = { step: 'IDLE', data: {} };
-  parsedKasData = [];
+  if (reset) {
+    kasChatLog = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    parsedKasData = [];
+    document.getElementById('btnKonfirmasiKas').classList.add('hidden');
+    document.getElementById('btnEditKas').classList.add('hidden');
+  }
   document.getElementById('modalVoiceKasContent').classList.add('translate-y-full');
   setTimeout(() => document.getElementById('modalVoiceKas').classList.add('hidden'), 300);
 }
@@ -2028,6 +2034,7 @@ function hentikanMendengarKas() {
 function cekPerintahGlobalKas(teks) {
   const t = (teks || '').trim().toLowerCase();
 
+  // Reset / batal
   if (/^(batal|batalin|ulang|ulangi|ulangin|reset|gajadi|ga jadi)\b/i.test(t) || /^salah$/i.test(t)) {
     kasWizard = { step: 'IDLE', data: {} };
     parsedKasData = [];
@@ -2043,9 +2050,29 @@ function cekPerintahGlobalKas(teks) {
     return true;
   }
 
-  if (/^(edit|buka form|buka modal|ubah manual)$/i.test(t)) {
-    bukaModalDariVoice();
-    return true;
+  // Edit form — tahan mis-hearing: "edit form", "edit com", "edite", dll.
+  // Hanya aktif kalau memang ada transaksi pending.
+  if (parsedKasData && parsedKasData.length > 0) {
+    if (/\bedit\w*\b/i.test(t) || /\bubah\b/i.test(t) || /buka\s+(form|modal)/i.test(t)) {
+      // Buang kata-kata perintah, sisanya jadi kata kunci pencarian item
+      let kataKunci = t
+        .replace(/\b(edit|edite|editin|form|com|transaksi|yang|tadi|data|saja|aja|ya|deh|dong|tolong|mau|saya|aku|buka|modal|ubah|manual|ini|itu|ke|di|dari)\b/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      let idx = 0;
+      if (kataKunci) {
+        const ketemu = parsedKasData.findIndex(p => {
+          const ket = String(p.keterangan || '').toLowerCase();
+          const kat = String(p.kategori || '').toLowerCase();
+          const nom = String(p.nominal || '');
+          return ket.includes(kataKunci) || kat.includes(kataKunci) || nom.includes(kataKunci);
+        });
+        if (ketemu !== -1) idx = ketemu;
+      }
+      bukaModalDariVoice(idx);
+      return true;
+    }
   }
 
   return false;
@@ -2082,8 +2109,11 @@ function kirimTeksKas() {
 async function prosesTeksKas(teks) {
 
   tambahChatKas('system', '⏳ Menganalisis...');
-  document.getElementById('btnKonfirmasiKas').classList.add('hidden');
-  document.getElementById('btnEditKas').classList.add('hidden');
+  // Hanya sembunyikan kalau memang tidak ada transaksi pending
+  if (!parsedKasData || parsedKasData.length === 0) {
+    document.getElementById('btnKonfirmasiKas').classList.add('hidden');
+    document.getElementById('btnEditKas').classList.add('hidden');
+  }
 
   let parsed = null;
   let sumber = '';
@@ -2097,7 +2127,11 @@ async function prosesTeksKas(teks) {
           action: 'groq',
           text: teks,
           role: kasWizard.step !== 'IDLE' ? 'polisi' : 'satpam',
-          context: { dataTerisi: kasWizard.data || {}, chatLog: kasChatLog }
+          context: {
+            dataTerisi: (parsedKasData && parsedKasData.length > 0) ? parsedKasData[0] : (kasWizard.data || {}),
+            pendingList: parsedKasData || [],
+            chatLog: kasChatLog
+          }
         })
       });
       const data = await resp.json();
@@ -2134,6 +2168,21 @@ async function prosesTeksKas(teks) {
   }
 
   let listData = Array.isArray(parsed) ? parsed : [parsed];
+
+  // Cek apakah Groq hanya klarifikasi (tidak ada data baru) sementara masih ada pending
+  const adaDataBaru = (parsed.nominal && parsed.nominal > 0) ||
+                      (parsed.intent && parsed.intent !== '') ||
+                      (parsed.keterangan && parsed.keterangan.trim() !== '');
+  const masihPending = parsedKasData && parsedKasData.length > 0;
+
+  if (masihPending && !adaDataBaru && parsed.replyAI) {
+    // Pending tetap dijaga; hanya tampilkan balasan AI.
+    tambahChatKas('system', parsed.replyAI);
+    document.getElementById('btnKonfirmasiKas').classList.remove('hidden');
+    document.getElementById('btnEditKas').classList.remove('hidden');
+    return;
+  }
+
   cekKelengkapanData(listData[0], listData, sumber);
 }
 
@@ -2306,15 +2355,14 @@ function tampilkanKonfirmasi(sumber) {
   document.getElementById('statusVoiceKas').textContent = 'Pilih Simpan atau Edit.';
 }
 
-function bukaModalDariVoice() {
-  // Ambil data pertama jika ada
-  let dataToEdit = parsedKasData[0] || kasWizard.data;
+function bukaModalDariVoice(idx = 0) {
+  let dataToEdit = (parsedKasData && parsedKasData[idx]) || (parsedKasData && parsedKasData[0]) || kasWizard.data;
   if (!dataToEdit || (!dataToEdit.nominal && !dataToEdit.keterangan)) {
     showToast('Tidak ada data yang bisa diedit.', 'error');
     return;
   }
 
-  tutupModalVoiceKas();
+  tutupModalVoiceKas(false);
   
   // Kalau Tagihan/Hutang/Piutang, buka modal Tagihan
   if (['hutang', 'piutang', 'tagihan'].includes(dataToEdit.intent)) {
@@ -2325,8 +2373,6 @@ function bukaModalDariVoice() {
     document.getElementById('inputNominalTagihan').value = dataToEdit.nominal ? Number(dataToEdit.nominal).toLocaleString('id-ID') : '';
     if (dataToEdit.tanggal) document.getElementById('inputTanggalTagihan').value = dataToEdit.tanggal;
     if (dataToEdit.jatuhTempo) document.getElementById('inputTempoTagihan').value = dataToEdit.jatuhTempo;
-    parsedKasData = [];
-    kasWizard = { step: 'IDLE', data: {} };
     return;
   }
 
@@ -2353,10 +2399,6 @@ function bukaModalDariVoice() {
       }
     }
   }
-
-  // Bersihkan state voice agar tidak dobel
-  parsedKasData = [];
-  kasWizard = { step: 'IDLE', data: {} };
 }
 
 function eksekusiKonfirmasiKas() {
@@ -2449,7 +2491,7 @@ function eksekusiKonfirmasiKas() {
       btnSimpan.textContent = btnSimpan.dataset.oldText || '✅ Simpan';
       btnSimpan.classList.remove('btn-clicked');
     }
-    tutupModalVoiceKas();
+    tutupModalVoiceKas(true);
     document.getElementById('chatKasContainer').innerHTML = `
       <div class="flex justify-start">
         <div class="bg-white border border-slate-200 text-slate-700 text-xs px-3 py-2 rounded-2xl rounded-tl-sm max-w-[85%] shadow-sm">
@@ -2537,7 +2579,7 @@ function parseTeksKasLokal(teks) {
                   .replace(/[^a-z0-9\s]/gi, '')
                   .replace(/\s+/g, ' ')
                   .trim();
-    
+
     if (keterangan) keterangan = keterangan.charAt(0).toUpperCase() + keterangan.slice(1);
     
     // Hanya anggap valid jika ada nominalnya, ATAU ada intent yang jelas
