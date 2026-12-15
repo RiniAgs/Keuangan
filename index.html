@@ -829,14 +829,25 @@ function updateStatusSyncUI() {
   const badgeKonek = document.getElementById('badgeKoneksi');
   const badgeAntrean = document.getElementById('badgeAntrean');
   const badgeKonflik = document.getElementById('badgeKonflik');
+  const pendingTotal = syncQueue.length + Object.values(pendingDeletedIds).flat().length;
   if (badgeKonek) {
-    if (!navigator.onLine) { badgeKonek.textContent = '🔴 Offline'; badgeKonek.className = 'badge-k badge-offline'; }
-    else if (isLoggedIn()) { badgeKonek.textContent = '🟢 Online • Login'; badgeKonek.className = 'badge-k badge-online'; }
-    else { badgeKonek.textContent = '🔑 Belum Login'; badgeKonek.className = 'badge-k badge-local'; }
+    if (!navigator.onLine) {
+      badgeKonek.textContent = '🔴 Offline'; badgeKonek.className = 'badge-k badge-offline';
+    } else if (!isLoggedIn()) {
+      badgeKonek.textContent = '🔑 Belum Login'; badgeKonek.className = 'badge-k badge-local';
+    } else if (pendingTotal > 0) {
+      badgeKonek.textContent = '🟡 Online • Perlu Sync'; badgeKonek.className = 'badge-k badge-antrean';
+    } else {
+      badgeKonek.textContent = '🟢 Online • Tersinkron'; badgeKonek.className = 'badge-k badge-online';
+    }
   }
   if (badgeAntrean) {
-    if (syncQueue.length > 0) { badgeAntrean.textContent = '⏳ ' + syncQueue.length + ' Antrean'; badgeAntrean.classList.remove('hidden'); }
-    else badgeAntrean.classList.add('hidden');
+    if (isLoggedIn() && pendingTotal > 0) {
+      badgeAntrean.textContent = '⏳ ' + pendingTotal + ' Antrean';
+      badgeAntrean.classList.remove('hidden');
+    } else {
+      badgeAntrean.classList.add('hidden');
+    }
   }
   if (badgeKonflik) {
     if (daftarKonflik.length > 0) badgeKonflik.classList.remove('hidden');
@@ -2218,6 +2229,10 @@ async function tesMegaMegaKas() {
   // 1. BACKUP DATA ASLI & MATIKAN SYNC
   const backupState = JSON.parse(JSON.stringify(state));
   const backupStorage = localStorage.getItem(STORAGE_KEY);
+  const backupQueue = localStorage.getItem(SYNC_QUEUE_KEY);
+  const backupDeleted = localStorage.getItem(DELETED_IDS_KEY);
+  const backupTrash = localStorage.getItem(TRASH_KEY);
+  const backupLastSync = localStorage.getItem(LAST_SYNC_KEY);
   
   // Matikan sync agar tidak nembak ke Spreadsheet asli
   const originalFetch = window.fetch;
@@ -2238,6 +2253,12 @@ async function tesMegaMegaKas() {
 
   state = { listKas: [], tagihanList: [] };
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  syncQueue = [];
+  pendingDeletedIds = { listKas: [], tagihanList: [] };
+  trashBin = [];
+  localStorage.setItem(SYNC_QUEUE_KEY, '[]');
+  localStorage.setItem(DELETED_IDS_KEY, '{}');
+  localStorage.setItem(TRASH_KEY, '[]');
   
   // Reset Filter
   setPeriodeKas('bulanan');
@@ -2353,11 +2374,17 @@ async function tesMegaMegaKas() {
     const parse1 = parseTeksKasLokal("kemarin beli bensin 50rb dan makan 25rb");
     cek("NLP Multi Item & Tanggal", Array.isArray(parse1) && parse1.length === 2);
 
-    // Wizard: Kirim nominal saja tanpa tipe
+    // Wizard: paksa pakai parser lokal agar Groq mock tidak mengisi intent/keterangan
+    const backupUrlWizard = syncConfig.webAppUrl;
+    syncConfig.webAppUrl = '';
     bukaModalVoiceKas();
     kasWizard = { step: 'IDLE', data: {} };
     await prosesTeksKas("50 ribu");
     cek("Wizard Deteksi Tipe Kosong", kasWizard.step === 'ASK_TIPE');
+
+    cek("Wizard Masuk Konfirmasi", parsedKasData.length === 1 && parsedKasData[0].nominal === 50000);
+    syncConfig.webAppUrl = backupUrlWizard;
+    tutupModalVoiceKas();
     
     // Jawab via tombol cepat
     jawabCepatKas("Pengeluaran");
@@ -2396,6 +2423,15 @@ async function tesMegaMegaKas() {
     state = backupState;
     if (backupStorage) localStorage.setItem(STORAGE_KEY, backupStorage);
     else localStorage.removeItem(STORAGE_KEY);
+    
+    if (backupConfig) localStorage.setItem(SYNC_CONFIG_KEY, backupConfig);
+    else localStorage.removeItem(SYNC_CONFIG_KEY);
+    
+    if (backupQueue) localStorage.setItem(SYNC_QUEUE_KEY, backupQueue); else localStorage.removeItem(SYNC_QUEUE_KEY);
+    if (backupDeleted) localStorage.setItem(DELETED_IDS_KEY, backupDeleted); else localStorage.removeItem(DELETED_IDS_KEY);
+    if (backupTrash) localStorage.setItem(TRASH_KEY, backupTrash); else localStorage.removeItem(TRASH_KEY);
+    if (backupLastSync) localStorage.setItem(LAST_SYNC_KEY, backupLastSync); else localStorage.removeItem(LAST_SYNC_KEY);
+    muatKonfigurasiSync();
     
     window.fetch = originalFetch; // Kembalikan fungsi fetch asli
     renderSemua();
