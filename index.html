@@ -1775,16 +1775,29 @@ function detectJenisDariKamus(teks) {
 }
 
 function cariKandidatKeterangan(teks) {
-  const t = String(teks || '').toLowerCase().trim();
+  const t = String(teks || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
   if (!t) return { exact: null, kandidat: [] };
+
+  const kata = t.split(/\s+/);
+  // Kalau keterangan panjang / hasil scan struk, jangan cari kandidat
+  if (kata.length > 3) return { exact: null, kandidat: [] };
+
   const set = new Set();
   (state.listKas || []).forEach(x => { if (x.keterangan) set.add(String(x.keterangan).trim()); });
   (state.tagihanList || []).forEach(x => { if (x.nama) set.add(String(x.nama).trim()); });
   getKamusAktif().forEach(k => { if (k.jenis === 'kategori' && k.frasa) set.add(k.frasa); });
   const arr = Array.from(set).filter(s => s.length >= 2);
-  const exact = arr.find(s => s.toLowerCase() === t);
+
+  const exact = arr.find(s => s.toLowerCase().trim() === t);
   if (exact) return { exact: exact, kandidat: [] };
-  const kandidat = arr.filter(s => s.toLowerCase().indexOf(t) !== -1 || t.indexOf(s.toLowerCase()) !== -1);
+
+  // Hanya cek kandidat untuk 1-2 kata
+  if (kata.length > 2) return { exact: null, kandidat: [] };
+
+  const kandidat = arr.filter(s => {
+    const sl = s.toLowerCase();
+    return sl.startsWith(t) || sl.includes(t);
+  });
   return { exact: null, kandidat: kandidat.slice(0, 5) };
 }
 
@@ -2064,7 +2077,7 @@ function cekKelengkapanData(data, listData, sumber) {
     kasWizard.data = { ...data, listData: listData, sumber: sumber };
     tambahChatKas('system',
       data.replyAI || `Uang sebesar Rp ${data.nominal.toLocaleString('id-ID')} ini masuk atau keluar?`,
-      true, [
+      [
         {label: '⬇️ Pemasukan', value: 'Pemasukan'},
         {label: '⬆️ Pengeluaran', value: 'Pengeluaran'},
         {label: '💰 Tabungan', value: 'Tabungan'}
@@ -2080,16 +2093,20 @@ function cekKelengkapanData(data, listData, sumber) {
   }
 
   // --- CEK KANDIDAT KETERANGAN DARI KAMUS / RIWAYAT ---
-  const cekKet = cariKandidatKeterangan(data.keterangan || '');
-  if (cekKet.exact) {
-    data.keterangan = cekKet.exact;
-  } else if (cekKet.kandidat.length > 1) {
-    kasWizard.step = 'ASK_KANDIDAT';
-    kasWizard.data = { ...data, listData: listData, sumber: sumber, kandidat: cekKet.kandidat };
-    tambahChatKas('system', 'Maksudnya yang mana?', true, cekKet.kandidat.map(k => ({ label: k, value: k })));
-    return;
-  } else if (cekKet.kandidat.length === 1) {
-    data.keterangan = cekKet.kandidat[0];
+  // Lewati untuk hasil Scan Struk / OCR agar keterangan lengkap tidak ditimpa
+  const isScanStruk = /struk|vision|ocr/i.test(String(sumber || ''));
+  if (!isScanStruk) {
+    const cekKet = cariKandidatKeterangan(data.keterangan || '');
+    if (cekKet.exact) {
+      data.keterangan = cekKet.exact;
+    } else if (cekKet.kandidat.length > 1) {
+      kasWizard.step = 'ASK_KANDIDAT';
+      kasWizard.data = { ...data, listData: listData, sumber: sumber, kandidat: cekKet.kandidat };
+      tambahChatKas('system', 'Maksudnya yang mana?', cekKet.kandidat.map(k => ({ label: k, value: k })));
+      return;
+    } else if (cekKet.kandidat.length === 1) {
+      data.keterangan = cekKet.kandidat[0];
+    }
   }
 
   if (['hutang', 'piutang', 'tagihan'].includes(data.intent) && !data.jatuhTempo) {
@@ -2097,7 +2114,7 @@ function cekKelengkapanData(data, listData, sumber) {
     kasWizard.data = { ...data, listData: listData, sumber: sumber };
     tambahChatKas('system',
       data.replyAI || `Kapan jatuh temponya? (misal: tgl 20, besok, atau tanggal)`,
-      true, [
+      [
         {label: 'Hari Ini', value: getTodayLocalYMD()},
         {label: 'Besok', value: toYMD(new Date(new Date().setDate(new Date().getDate()+1)))}
       ]);
@@ -2129,7 +2146,7 @@ function prosesJawabanWizard(teks) {
     else if (/keluar|pengeluaran/i.test(input)) kasWizard.data.intent = 'pengeluaran';
     else if (/tabung|tabungan/i.test(input)) kasWizard.data.intent = 'tabungan';
     else { 
-      tambahChatKas('system', 'Pilih salah satu:', true, [
+      tambahChatKas('system', 'Pilih salah satu:', [
         {label: '⬇️ Pemasukan', value: 'Pemasukan'},
         {label: '⬆️ Pengeluaran', value: 'Pengeluaran'},
         {label: '💰 Tabungan', value: 'Tabungan'}
@@ -2171,7 +2188,7 @@ function prosesJawabanWizard(teks) {
     const pilih = kand.find(k => k.toLowerCase() === input) ||
                   kand.find(k => k.toLowerCase().indexOf(input) !== -1 || input.indexOf(k.toLowerCase()) !== -1);
     if (!pilih) {
-      tambahChatKas('system', 'Pilih salah satu:', true, kand.map(k => ({ label: k, value: k })));
+      tambahChatKas('system', 'Pilih salah satu:', kand.map(k => ({ label: k, value: k })));
       return;
     }
     kasWizard.data.keterangan = pilih;
