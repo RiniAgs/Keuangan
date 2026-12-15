@@ -37,6 +37,8 @@
     .badge-offline { background: #fee2e2; color: #991b1b; }
     .badge-antrean { background: #fef3c7; color: #92400e; }
     .badge-konflik { background: #fee2e2; color: #991b1b; cursor: pointer; }
+    button:active, .nav-item:active { transform: scale(0.96); }
+    .btn-clicked { opacity: 0.65 !important; }
   </style>
 </head>
 <body class="text-slate-800 min-h-screen">
@@ -92,7 +94,7 @@
     </div>
     <div class="flex justify-end gap-2 mt-5">
       <button type="button" onclick="tutupModalSync()" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Batal</button>
-      <button type="button" onclick="simpanTokenSync()" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-orange-500 hover:bg-orange-600 text-white shadow-sm">🔑 Login</button>
+      <button type="button" id="btnLoginSubmit" onclick="simpanTokenSync()" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-orange-500 hover:bg-orange-600 text-white shadow-sm">🔑 Login</button>
     </div>
   </div>
 </div>
@@ -362,10 +364,9 @@
       </div>
       <p class="text-[10px] text-slate-500 mb-4">Login dengan Token untuk mengaktifkan Sync Cloud dan Asisten AI. Data lokal tetap aman.</p>
       <div class="grid grid-cols-2 gap-2 mb-3">
-        <button type="button" id="btnSyncSekarang" onclick="handleSyncButton()" class="px-3.5 py-3 rounded-xl bg-orange-500 text-white text-xs font-extrabold">🔑 Login</button>
-        <button type="button" onclick="paksaTarikDataServer()" class="px-3.5 py-3 rounded-xl bg-slate-800 text-white text-xs font-extrabold">🔄 Paksa Tarik</button>
+        <button type="button" id="btnSyncSekarang" onclick="bukaModalSync()" class="px-3.5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold">🔑 Login</button>
+        <button type="button" id="btnSyncManual" onclick="syncSekarangManual()" class="px-3.5 py-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold">🔄 Sync Sekarang</button>
       </div>
-      <button type="button" id="btnLogoutKas" onclick="lepasSync()" class="hidden w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold mb-4">🚪 Logout (Data Lokal Tetap Aman)</button>
       <button type="button" id="btnInstallApp" onclick="klikInstallAplikasi()" class="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold transition shadow-sm mb-4">
         📲 Install Aplikasi di HP
       </button>
@@ -382,6 +383,7 @@
           </div>
         </div>
         <button type="button" onclick="bukaModalTrash()" class="w-full py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">🔄 Tong Sampah</button>
+        <button type="button" id="btnPaksaTarik" onclick="paksaTarikDataServer()" class="w-full mt-2 py-2 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-500 border border-slate-200 text-[11px] font-bold">⚠️ Paksa Tarik (Reset Lokal)</button>
       </div>
     </div>
 
@@ -883,20 +885,22 @@ function updateStatusSyncUI() {
   const btnSync = document.getElementById('btnSyncSekarang');
   if (btnSync) {
     if (isLoggedIn()) {
-      btnSync.textContent = '☁️ Sync Sekarang';
-      btnSync.className = 'px-3.5 py-3 rounded-xl bg-orange-500 text-white text-xs font-extrabold';
-      btnSync.setAttribute('onclick', 'syncSekarangManual()');
+      btnSync.textContent = '🚫 Lepas Sync';
+      btnSync.className = 'px-3.5 py-3 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold';
+      btnSync.setAttribute('onclick', 'lepasSync()');
     } else {
       btnSync.textContent = '🔑 Login';
-      btnSync.className = 'px-3.5 py-3 rounded-xl bg-blue-600 text-white text-xs font-extrabold';
+      btnSync.className = 'px-3.5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold';
       btnSync.setAttribute('onclick', 'bukaModalSync()');
     }
   }
-  const btnLogout = document.getElementById('btnLogoutKas');
-  if (btnLogout) {
-    if (isLoggedIn()) btnLogout.classList.remove('hidden');
-    else btnLogout.classList.add('hidden');
+  const btnSyncManual = document.getElementById('btnSyncManual');
+  if (btnSyncManual) {
+    if (isLoggedIn()) btnSyncManual.classList.remove('opacity-50', 'pointer-events-none');
+    else btnSyncManual.classList.add('opacity-50', 'pointer-events-none');
   }
+  const btnLogout = document.getElementById('btnLogoutKas');
+  if (btnLogout) btnLogout.classList.add('hidden');
   const statusEl = document.getElementById('statusKoneksi');
   if (statusEl) {
     if (isLoggedIn()) {
@@ -917,11 +921,25 @@ function bukaModalSync() {
 }
 function tutupModalSync() { document.getElementById('syncConfigModal').classList.add('hidden'); }
 async function syncSekarangManual() {
-  if (!isLoggedIn()) { bukaModalSync(); return; }
+  if (!isLoggedIn()) { showToast('Silakan login dulu.', 'error'); bukaModalSync(); return; }
   if (!navigator.onLine) { showToast('Sedang offline. Coba lagi saat online.', 'error'); return; }
+
+  const btn = document.getElementById('btnSyncManual');
+  const old = btn ? btn.textContent : '🔄 Sync Sekarang';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Sinkron...'; btn.classList.add('btn-clicked'); }
   showToast('Sinkronisasi...');
-  await jalankanSyncOtomatis(true, false);
-  await tarikDataDariSheet(false);
+
+  try {
+    await jalankanSyncOtomatis(true, false);
+    await tarikDataDariSheet(false);
+    if (btn) btn.textContent = '✅ Tersinkron';
+  } catch (e) {
+    // error sudah ditangani di dalam fungsi masing-masing
+  } finally {
+    setTimeout(() => {
+      if (btn) { btn.disabled = false; btn.textContent = old; btn.classList.remove('btn-clicked'); }
+    }, 900);
+  }
 }
 
 function handleSyncButton() {
@@ -933,6 +951,11 @@ async function simpanTokenSync() {
   const token = document.getElementById('syncTokenInput').value.trim();
   if (!url || token.length < 3) { showToast('Token wajib diisi.', 'error'); return; }
 
+  const btn = document.getElementById('btnLoginSubmit');
+  const oldText = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Cek Token...'; btn.classList.add('btn-clicked'); }
+
+  let verified = false;
   try {
     const resp = await fetch(url, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -941,12 +964,20 @@ async function simpanTokenSync() {
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok || data.success === false) {
       showToast('Token salah / tidak valid.', 'error');
-      return;
+    } else {
+      verified = true;
     }
   } catch (err) {
     showToast('Gagal verifikasi token: ' + err.message, 'error');
-    return;
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = verified ? '✅ Berhasil' : oldText;
+      setTimeout(() => { btn.textContent = oldText; btn.classList.remove('btn-clicked'); }, verified ? 700 : 300);
+    }
   }
+
+  if (!verified) return;
 
   syncConfig = { webAppUrl: url, apiToken: token };
   try { localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(syncConfig)); } catch (e) {}
@@ -955,6 +986,7 @@ async function simpanTokenSync() {
   updateStatusSyncUI();
   showToast('Login berhasil! Tekan Sync untuk menarik data.');
 }
+
 function lepasSync() {
   bukaModalKonfirmasi(
     'Logout',
@@ -1370,6 +1402,9 @@ function setTipe(tipe) {
 }
 function simpanTransaksi(e) {
   e.preventDefault();
+  const btn = document.getElementById('btnSimpanTransaksi');
+  if (btn && btn.disabled) return;
+
   const tipe = document.getElementById('inputTipe').value;
   const nominal = parseInt(document.getElementById('inputNominal').value.replace(/\D/g, ''), 10) || 0;
   const tanggal = document.getElementById('inputTanggal').value;
@@ -1381,22 +1416,47 @@ function simpanTransaksi(e) {
   const now = getWaktuLokal();
   const jam = new Date().toTimeString().slice(0, 5);
 
+  if (btn) {
+    btn.disabled = true;
+    btn.dataset.oldText = btn.textContent;
+    btn.textContent = '⏳ Menyimpan...';
+    btn.classList.add('btn-clicked');
+  }
+
+  let savedItem;
   if (editingId) {
     const it = state.listKas.find(x => x.id === editingId);
-    if (it) { it.tipe = tipe; it.nominal = nominal; it.tanggal = tanggal; it.kategori = kategori; it.keterangan = keterangan; it.pemilik = pemilik; it.updatedAt = now; }
+    if (it) {
+      it.tipe = tipe; it.nominal = nominal; it.tanggal = tanggal; it.kategori = kategori;
+      it.keterangan = keterangan; it.pemilik = pemilik; it.updatedAt = now;
+      savedItem = { tanggal: it.tanggal, tipe: it.tipe, kategori: it.kategori, pemilik: it.pemilik };
+    }
     showToast('Transaksi diperbarui.');
   } else {
-    state.listKas.push({ id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), tipe, nominal, tanggal, jam, kategori, keterangan, pemilik, updatedAt: now });
+    const itemBaru = { id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), tipe, nominal, tanggal, jam, kategori, keterangan, pemilik, updatedAt: now };
+    state.listKas.push(itemBaru);
+    savedItem = { tanggal: itemBaru.tanggal, tipe: itemBaru.tipe, kategori: itemBaru.kategori, pemilik: itemBaru.pemilik };
     showToast('Transaksi tersimpan.');
   }
 
-  // Auto-learn kamus dari transaksi baru (kecuali kategori Lainnya)
   tambahKamusOtomatis(keterangan, kategori);
-
   simpanState();
   simpanAntreanSync(editingId ? 'editKas' : 'tambahKas', { id: editingId || '' });
   editingId = null;
-  renderSemua(); tutupModalTransaksi();
+
+  if (savedItem) pastikanItemTerlihat([savedItem]); else renderSemua();
+
+  if (btn) {
+    btn.textContent = '✅ Tersimpan';
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.textContent = btn.dataset.oldText || 'Simpan Transaksi';
+      btn.classList.remove('btn-clicked');
+      tutupModalTransaksi();
+    }, 600);
+  } else {
+    tutupModalTransaksi();
+  }
 }
 
 function hapusTransaksi(id) {
@@ -2255,16 +2315,26 @@ function bukaModalDariVoice() {
 function eksekusiKonfirmasiKas() {
   if (parsedKasData.length === 0) return;
 
+  const btnSimpan = document.getElementById('btnKonfirmasiKas');
+  if (btnSimpan) {
+    if (btnSimpan.disabled) return;
+    btnSimpan.disabled = true;
+    btnSimpan.dataset.oldText = btnSimpan.textContent;
+    btnSimpan.textContent = '⏳ Menyimpan...';
+    btnSimpan.classList.add('btn-clicked');
+  }
+
+  const savedListKas = [];
+  let savedTagihanCount = 0;
+
   parsedKasData.forEach(data => {
     const now = getWaktuLokal();
     const jam = new Date().toTimeString().slice(0, 5);
-    
+
     if (!data.id) {
       if (['hutang', 'piutang', 'tagihan'].includes(data.intent)) {
-        // SIMPAN KE TAGIHAN
         let tipeTagihan = 'Hutang';
         if (data.intent === 'piutang') tipeTagihan = 'Piutang';
-        else if (data.intent === 'tagihan') tipeTagihan = 'Hutang'; // Tagihan dianggap Hutang (kita yang bayar)
 
         state.tagihanList.push({
           id: 'TGH-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
@@ -2277,11 +2347,12 @@ function eksekusiKonfirmasiKas() {
           catatan: data.intent === 'tagihan' ? 'Dibuat via Suara' : '',
           updatedAt: now
         });
+        savedTagihanCount++;
       } else {
-        // SIMPAN KE BUKU KAS BIASA
-        state.listKas.push({
+        const tipeKas = data.intent === 'pemasukan' ? 'Pemasukan' : data.intent === 'tabungan' ? 'Tabungan' : 'Pengeluaran';
+        const itemBaru = {
           id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-          tipe: data.intent === 'pemasukan' ? 'Pemasukan' : data.intent === 'tabungan' ? 'Tabungan' : 'Pengeluaran',
+          tipe: tipeKas,
           nominal: data.nominal,
           tanggal: data.tanggal || getTodayLocalYMD(),
           jam: jam,
@@ -2289,9 +2360,10 @@ function eksekusiKonfirmasiKas() {
           keterangan: data.keterangan || 'Tanpa Keterangan',
           pemilik: currentProfile === 'Semua' ? 'Bersama' : currentProfile,
           updatedAt: now
-        });
+        };
+        state.listKas.push(itemBaru);
+        savedListKas.push(itemBaru);
 
-        // Auto-learn kamus dari transaksi suara/scan
         if (data.keterangan && data.kategori) {
           tambahKamusOtomatis(data.keterangan, data.kategori);
         }
@@ -2301,15 +2373,34 @@ function eksekusiKonfirmasiKas() {
 
   simpanState();
   simpanAntreanSync('tambahKasMassal', { total: parsedKasData.length });
-  
+
   parsedKasData = [];
   kasChatLog = [];
-  document.getElementById('btnKonfirmasiKas').classList.add('hidden');
-  document.getElementById('btnEditKas').classList.add('hidden'); // Sembunyikan tombol edit setelah disimpan
-  tambahChatKas('system', '✅ Berhasil disimpan ke Buku Kas!');
-  renderSemua();
-  
+
+  if (savedListKas.length > 0) {
+    pastikanItemTerlihat(savedListKas);
+    tambahChatKas('system', '✅ Berhasil disimpan ke Buku Kas!');
+  } else {
+    renderSemua();
+    if (savedTagihanCount > 0) {
+      tambahChatKas('system', '✅ Berhasil disimpan ke halaman Tagihan.');
+      showToast('Tersimpan sebagai Tagihan/Hutang/Piutang.', 'success');
+    }
+  }
+
+  document.getElementById('btnEditKas').classList.add('hidden');
+
+  if (btnSimpan) {
+    btnSimpan.textContent = '✅ Tersimpan';
+  }
+
   setTimeout(() => {
+    if (btnSimpan) {
+      btnSimpan.classList.add('hidden');
+      btnSimpan.disabled = false;
+      btnSimpan.textContent = btnSimpan.dataset.oldText || '✅ Simpan';
+      btnSimpan.classList.remove('btn-clicked');
+    }
     tutupModalVoiceKas();
     document.getElementById('chatKasContainer').innerHTML = `
       <div class="flex justify-start">
@@ -2706,28 +2797,49 @@ function tutupModalTagihan() {
 
 function simpanTagihan(e) {
   e.preventDefault();
+  const btn = document.getElementById('btnSimpanTagihan');
+  if (btn && btn.disabled) return;
+
   const nama = document.getElementById('inputNamaTagihan').value.trim();
   const nominal = parseInt(document.getElementById('inputNominalTagihan').value.replace(/\D/g, ''), 10) || 0;
   const tanggal = document.getElementById('inputTanggalTagihan').value;
   const jatuhTempo = document.getElementById('inputTempoTagihan').value;
   const catatan = document.getElementById('inputCatatanTagihan').value.trim();
   const tipe = document.getElementById('inputTipeTagihan').value;
-  
+
   if (nominal <= 0 || !nama) { showToast('Nama & nominal wajib.', 'error'); return; }
-  
+
+  if (btn) {
+    btn.disabled = true;
+    btn.dataset.oldText = btn.textContent;
+    btn.textContent = '⏳ Menyimpan...';
+    btn.classList.add('btn-clicked');
+  }
+
   const now = getWaktuLokal();
-  
   state.tagihanList.push({
     id: 'TGH-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-    tanggal, nama, tipe, nominal, jatuhTempo, catatan, 
+    tanggal, nama, tipe, nominal, jatuhTempo, catatan,
     status: 'Belum Lunas', updatedAt: now
   });
-  
+
   simpanState();
   simpanAntreanSync('tambahTagihan', { nama });
   renderSemua();
-  tutupModalTagihan();
-  showToast('Tagihan tersimpan.');
+
+  if (btn) {
+    btn.textContent = '✅ Tersimpan';
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.textContent = btn.dataset.oldText || 'Simpan Tagihan';
+      btn.classList.remove('btn-clicked');
+      tutupModalTagihan();
+      showToast('Tagihan tersimpan.');
+    }, 600);
+  } else {
+    tutupModalTagihan();
+    showToast('Tagihan tersimpan.');
+  }
 }
 
 function lunasiTagihan(id) {
@@ -3039,6 +3151,80 @@ async function prosesScanStruk(input) {
     document.getElementById('statusVoiceKas').textContent = 'Tekan Mic untuk mulai bicara';
   }
 }
+
+// ===== AUTO VISIBILITY & FEEDBACK =====
+function pastikanItemTerlihat(items) {
+  if (!items || items.length === 0) { renderSemua(); return; }
+  let changed = false;
+  const rentang = getRentangPeriodeKas();
+
+  // 1. Tanggal di luar periode
+  const tglDiLuar = items.find(it => it && it.tanggal && !inPeriodeKas(it.tanggal, rentang));
+  if (tglDiLuar) {
+    const tgl = tglDiLuar.tanggal;
+    const inputAcuan = document.getElementById('tanggalAcuanKas');
+    if (inputAcuan) inputAcuan.value = tgl;
+    const selPeriode = document.getElementById('filterPeriodeKas');
+    if (selPeriode) selPeriode.value = 'harian';
+    periodeKas = 'harian';
+    const wrapAcuan = document.getElementById('wrapTanggalAcuanKas');
+    const wrapRentang = document.getElementById('wrapRentangTanggalKas');
+    if (wrapAcuan) wrapAcuan.classList.remove('hidden');
+    if (wrapRentang) { wrapRentang.classList.add('hidden'); wrapRentang.classList.remove('flex'); }
+    changed = true;
+  }
+
+  // 2. Filter tipe
+  if (filterTipeAktif !== 'semua') {
+    if (items.some(it => it && it.tipe && it.tipe !== filterTipeAktif)) {
+      filterTipeAktif = 'semua';
+      const sel = document.getElementById('filterTipeKas');
+      if (sel) sel.value = 'semua';
+      changed = true;
+    }
+  }
+
+  // 3. Filter kategori
+  if (filterKategoriAktif !== 'semua') {
+    if (items.some(it => it && it.kategori && it.kategori !== filterKategoriAktif)) {
+      filterKategoriAktif = 'semua';
+      const sel = document.getElementById('filterKategoriKas');
+      if (sel) sel.value = 'semua';
+      changed = true;
+    }
+  }
+
+  // 4. Profil
+  if (currentProfile !== 'Semua') {
+    if (items.some(it => it && it.pemilik && it.pemilik !== currentProfile)) {
+      currentProfile = 'Semua';
+      const sel = document.getElementById('pilihProfil');
+      if (sel) sel.value = 'Semua';
+      const lbl = document.getElementById('labelProfilSaldo');
+      if (lbl) lbl.textContent = 'Semua';
+      changed = true;
+    }
+  }
+
+  renderSemua();
+  if (changed) showToast('Filter disesuaikan agar transaksi terlihat.', 'success');
+}
+
+// Klik global: cegah dobel klik & beri efek visual
+document.addEventListener('click', function(e) {
+  const btn = e.target.closest('button, .nav-item');
+  if (!btn) return;
+  if (btn.disabled) return;
+  const now = Date.now();
+  if (btn.dataset.lastClick && now - btn.dataset.lastClick < 500) {
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  btn.dataset.lastClick = now;
+  btn.classList.add('btn-clicked');
+  setTimeout(() => btn.classList.remove('btn-clicked'), 350);
+}, true);
 
 // ===== INIT =====
 window.onload = function () {
