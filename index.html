@@ -677,7 +677,8 @@ let recognitionKas = null;
 let isListeningKas = false;
 let voiceModeKas = 'voice';
 let parsedKasData = []; 
-let kasWizard = { step: 'IDLE', data: {} }; // State untuk dialog interaktif
+let kasWizard = { step: 'IDLE', data: {} };
+let kasChatLog = []; // State untuk dialog interaktif
 
 function toYMD(dt) {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -1712,6 +1713,7 @@ function bukaModalVoiceKas() {
 
 function tutupModalVoiceKas() {
   hentikanMendengarKas();
+  kasChatLog = [];
   document.getElementById('modalVoiceKasContent').classList.add('translate-y-full');
   setTimeout(() => document.getElementById('modalVoiceKas').classList.add('hidden'), 300);
 }
@@ -1796,7 +1798,7 @@ function mulaiMendengarKas() {
     
     document.getElementById('statusVoiceKas').textContent = 'Memproses...';
     setTimeout(() => {
-      prosesTeksKas(text);
+      prosesInputKas(text);
     }, 1000);
   };
 
@@ -1824,17 +1826,13 @@ function hentikanMendengarKas() {
   if (s) s.textContent = 'Tekan Mic untuk mulai bicara';
 }
 
-function kirimTeksKas() {
-  const inp = document.getElementById('inputTeksKas');
-  const text = inp.value.trim();
-  if (!text) return;
-  tambahChatKas('user', text);
-  inp.value = '';
-  
-  // DETEKSI PERINTAH BATAL / ULANG
-  if (/^(batal|ulang|ulangi|reset|salah|gajadi|ga jadi)$/i.test(text)) {
+function cekPerintahGlobalKas(teks) {
+  const t = (teks || '').trim().toLowerCase();
+
+  if (/^(batal|ulang|ulangi|reset|salah|gajadi|ga jadi)$/i.test(t)) {
     kasWizard = { step: 'IDLE', data: {} };
     parsedKasData = [];
+    kasChatLog = [];
     document.getElementById('btnKonfirmasiKas').classList.add('hidden');
     document.getElementById('btnEditKas').classList.add('hidden');
     document.getElementById('chatKasContainer').innerHTML = `
@@ -1843,23 +1841,40 @@ function kirimTeksKas() {
           Baik, percakapan direset. Mau catat apa hari ini?
         </div>
       </div>`;
-    return;
+    return true;
   }
 
-  // Cek apakah bot sedang menunggu jawaban (Feedback Loop)
-  if (kasWizard.step !== 'IDLE') {
-    prosesJawabanWizard(text);
+  if (/^(edit|buka form|buka modal|ubah manual)$/i.test(t)) {
+    bukaModalDariVoice();
+    return true;
+  }
+
+  return false;
+}
+
+function prosesInputKas(teks) {
+  if (cekPerintahGlobalKas(teks)) return;
+
+  // Kalau login & online, selalu kirim ke Groq agar konteks ngobrol nyambung
+  if (isLoggedIn() && navigator.onLine) {
+    prosesTeksKas(teks);
+  } else if (kasWizard.step !== 'IDLE') {
+    prosesJawabanWizard(teks);
   } else {
-    prosesTeksKas(text);
+    prosesTeksKas(teks);
   }
 }
 
+function kirimTeksKas() {
+  const inp = document.getElementById('inputTeksKas');
+  const text = inp.value.trim();
+  if (!text) return;
+  tambahChatKas('user', text);
+  inp.value = '';
+  prosesInputKas(text);
+}
+
 async function prosesTeksKas(teks) {
-  // Tangkap perintah Edit / Buka Modal
-  if (/^(edit|buka form|buka modal|ubah manual)/i.test(teks.trim())) {
-    bukaModalDariVoice();
-    return;
-  }
 
   tambahChatKas('system', '⏳ Menganalisis...');
   document.getElementById('btnKonfirmasiKas').classList.add('hidden');
@@ -1872,17 +1887,29 @@ async function prosesTeksKas(teks) {
     try {
       const resp = await fetch(syncConfig.webAppUrl, {
         method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ token: syncConfig.apiToken, action: 'groq', text: teks, role: 'satpam' })
+        body: JSON.stringify({
+          token: syncConfig.apiToken,
+          action: 'groq',
+          text: teks,
+          role: kasWizard.step !== 'IDLE' ? 'polisi' : 'satpam',
+          context: { dataTerisi: kasWizard.data || {}, chatLog: kasChatLog }
+        })
       });
       const data = await resp.json();
       if (data.success && data.data && data.data.data) {
         let ai = data.data.data;
-        parsed = { 
-          intent: ai.intent || '', 
-          nominal: Number(ai.nominal) || 0, 
-          keterangan: ai.keterangan || '', 
-          kategori: ai.kategori || 'Lainnya',
-          tanggal: ai.tanggal || getTodayLocalYMD()
+        let replyAI = data.data.reply || '';
+        kasChatLog.push({ role: 'user', text: teks });
+        if (replyAI) kasChatLog.push({ role: 'assistant', text: replyAI });
+
+        parsed = {
+          intent: ai.intent || kasWizard.data?.intent || '',
+          nominal: Number(ai.nominal) || kasWizard.data?.nominal || 0,
+          keterangan: ai.keterangan || kasWizard.data?.keterangan || '',
+          kategori: ai.kategori || kasWizard.data?.kategori || 'Lainnya',
+          tanggal: ai.tanggal || kasWizard.data?.tanggal || getTodayLocalYMD(),
+          jatuhTempo: ai.jatuhTempo || kasWizard.data?.jatuhTempo || '',
+          replyAI: replyAI
         };
         sumber = '🤖 AI (Groq)';
       }
@@ -1909,7 +1936,7 @@ function cekKelengkapanData(data, listData, sumber) {
   if (!data.nominal || data.nominal <= 0) {
     kasWizard.step = 'ASK_NOMINAL';
     kasWizard.data = { ...data, listData: listData, sumber: sumber };
-    tambahChatKas('system', `Oke, untuk "${data.keterangan || 'transaksi ini'}", berapa nominalnya?`);
+    tambahChatKas('system', data.replyAI || `Berapa nominalnya untuk "${data.keterangan || 'transaksi ini'}"?`);
     return;
   }
 
@@ -2108,6 +2135,7 @@ function eksekusiKonfirmasiKas() {
   simpanAntreanSync('tambahKasMassal', { total: parsedKasData.length });
   
   parsedKasData = [];
+  kasChatLog = [];
   document.getElementById('btnKonfirmasiKas').classList.add('hidden');
   document.getElementById('btnEditKas').classList.add('hidden'); // Sembunyikan tombol edit setelah disimpan
   tambahChatKas('system', '✅ Berhasil disimpan ke Buku Kas!');
@@ -2776,7 +2804,16 @@ async function prosesScanStruk(input) {
       let hasil = data.data;
       let detailItem = [];
       if (hasil.items && Array.isArray(hasil.items)) {
-        hasil.items.forEach(it => detailItem.push(`${it.qty || 1}x ${it.nama}`));
+        hasil.items.forEach(it => {
+          const qty = Number(it.qty) || 1;
+          const satuan = String(it.satuan || '').trim().toLowerCase();
+          const nama = it.nama || 'Item';
+          if (satuan && satuan !== 'x' && satuan !== 'pcs') {
+            detailItem.push(`${qty} ${satuan} ${nama}`);
+          } else {
+            detailItem.push(`${qty}x ${nama}`);
+          }
+        });
       }
       let keteranganLengkap = hasil.keterangan || 'Belanja Struk';
       if (detailItem.length > 0) keteranganLengkap += ` (${detailItem.join(', ')})`;
