@@ -701,7 +701,7 @@ function formatRibuan(input) {
   if (val) input.value = Number(val).toLocaleString('id-ID');
 }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function getStateKosong() { return { listKas: [], tagihanList: [] }; }
+function getStateKosong() { return { listKas: [], tagihanList: [], kamusList: [] }; }
 
 // ===== TOAST =====
 function showToast(msg, tipe) {
@@ -742,7 +742,8 @@ function muatState() {
       const parsed = JSON.parse(raw);
       state = { 
         listKas: Array.isArray(parsed.listKas) ? parsed.listKas : [],
-        tagihanList: Array.isArray(parsed.tagihanList) ? parsed.tagihanList : []
+        tagihanList: Array.isArray(parsed.tagihanList) ? parsed.tagihanList : [],
+        kamusList: Array.isArray(parsed.kamusList) ? parsed.kamusList : []
       };
     }
   } catch (e) { state = getStateKosong(); }
@@ -1037,7 +1038,8 @@ async function tarikDataDariSheet(silent) {
       // PERBAIKAN: Jangan hapus tagihanList!
       state = { 
         listKas: Array.isArray(data.state.listKas) ? data.state.listKas : [],
-        tagihanList: Array.isArray(data.state.tagihanList) ? data.state.tagihanList : []
+        tagihanList: Array.isArray(data.state.tagihanList) ? data.state.tagihanList : [],
+        kamusList: Array.isArray(data.state.kamusList) ? data.state.kamusList : []
       };
       simpanState();
       localStorage.setItem(LAST_SYNC_KEY, Date.now().toString());
@@ -1387,6 +1389,10 @@ function simpanTransaksi(e) {
     state.listKas.push({ id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6), tipe, nominal, tanggal, jam, kategori, keterangan, pemilik, updatedAt: now });
     showToast('Transaksi tersimpan.');
   }
+
+  // Auto-learn kamus dari transaksi baru (kecuali kategori Lainnya)
+  tambahKamusOtomatis(keterangan, kategori);
+
   simpanState();
   simpanAntreanSync(editingId ? 'editKas' : 'tambahKas', { id: editingId || '' });
   editingId = null;
@@ -1699,6 +1705,113 @@ function renderAnggaran(totalPengeluaran, rentang) {
   }
 }
 
+const DEFAULT_KAMUS_KAS = [
+  {jenis:'kategori', frasa:'bensin', kategori:'Transportasi'},
+  {jenis:'kategori', frasa:'makan', kategori:'Makanan & Minuman'},
+  {jenis:'kategori', frasa:'gaji', kategori:'Gaji / Pemasukan'},
+  {jenis:'kategori', frasa:'listrik', kategori:'Tagihan (Listrik/Air)'},
+  {jenis:'kategori', frasa:'nabung', kategori:'Tabungan (Cash)'},
+  {jenis:'hutang', frasa:'hutang', kategori:''},
+  {jenis:'hutang', frasa:'pinjam uang', kategori:''},
+  {jenis:'piutang', frasa:'piutang', kategori:''},
+  {jenis:'piutang', frasa:'pinjemin', kategori:''},
+  {jenis:'tagihan', frasa:'tagihan', kategori:''}
+];
+
+function _keyKamus(k) {
+  return String(k.jenis || 'kategori').toLowerCase() + '|' + String(k.frasa || '').trim().toLowerCase();
+}
+
+function getKamusAktif() {
+  const map = new Map();
+  const disabled = new Set();
+  (state.kamusList || []).forEach(function (k) {
+    if (!k || !k.frasa) return;
+    const key = _keyKamus(k);
+    if (k.aktif === false || String(k.aktif).toLowerCase() === 'false') {
+      disabled.add(key);
+      return;
+    }
+    if (!map.has(key)) {
+      map.set(key, {
+        id: k.id,
+        jenis: String(k.jenis || 'kategori').toLowerCase(),
+        frasa: String(k.frasa).trim(),
+        kategori: String(k.kategori || '').trim(),
+        aktif: true
+      });
+    }
+  });
+  DEFAULT_KAMUS_KAS.forEach(function (k) {
+    const key = _keyKamus(k);
+    if (!map.has(key) && !disabled.has(key)) {
+      map.set(key, { jenis: k.jenis, frasa: k.frasa, kategori: k.kategori || '', aktif: true });
+    }
+  });
+  return Array.from(map.values());
+}
+
+function cariKategoriDariKamus(teks) {
+  const t = ' ' + String(teks || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  const arr = getKamusAktif()
+    .filter(k => k.jenis === 'kategori' && k.kategori)
+    .sort((a, b) => b.frasa.length - a.frasa.length);
+  for (let i = 0; i < arr.length; i++) {
+    const f = arr[i].frasa.toLowerCase();
+    if (t.indexOf(' ' + f + ' ') !== -1 || t.indexOf(' ' + f + ',') !== -1) return arr[i].kategori;
+  }
+  return '';
+}
+
+function detectJenisDariKamus(teks) {
+  const t = ' ' + String(teks || '').toLowerCase() + ' ';
+  const arr = getKamusAktif()
+    .filter(k => ['hutang','piutang','tagihan'].indexOf(k.jenis) !== -1)
+    .sort((a, b) => b.frasa.length - a.frasa.length);
+  for (let i = 0; i < arr.length; i++) {
+    if (t.indexOf(arr[i].frasa.toLowerCase()) !== -1) return arr[i].jenis;
+  }
+  return '';
+}
+
+function cariKandidatKeterangan(teks) {
+  const t = String(teks || '').toLowerCase().trim();
+  if (!t) return { exact: null, kandidat: [] };
+  const set = new Set();
+  (state.listKas || []).forEach(x => { if (x.keterangan) set.add(String(x.keterangan).trim()); });
+  (state.tagihanList || []).forEach(x => { if (x.nama) set.add(String(x.nama).trim()); });
+  getKamusAktif().forEach(k => { if (k.jenis === 'kategori' && k.frasa) set.add(k.frasa); });
+  const arr = Array.from(set).filter(s => s.length >= 2);
+  const exact = arr.find(s => s.toLowerCase() === t);
+  if (exact) return { exact: exact, kandidat: [] };
+  const kandidat = arr.filter(s => s.toLowerCase().indexOf(t) !== -1 || t.indexOf(s.toLowerCase()) !== -1);
+  return { exact: null, kandidat: kandidat.slice(0, 5) };
+}
+
+function tambahKamusOtomatis(keterangan, kategori) {
+  if (!keterangan || !kategori) return;
+  if (String(kategori).toLowerCase() === 'lainnya') return;
+  const frasa = String(keterangan).trim().toLowerCase();
+  if (!frasa) return;
+  const kata = frasa.split(/\s+/);
+  if (kata.length > 3) return;
+  const aktif = getKamusAktif();
+  const sudahAda = aktif.some(k => k.jenis === 'kategori' && k.frasa.toLowerCase() === frasa);
+  if (sudahAda) return;
+  const now = getWaktuLokal();
+  state.kamusList = state.kamusList || [];
+  state.kamusList.push({
+    id: 'KAM-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+    jenis: 'kategori',
+    frasa: frasa,
+    kategori: kategori,
+    aktif: true,
+    updatedAt: now
+  });
+  simpanState();
+  simpanAntreanSync('kamusBaru', { frasa: frasa });
+}
+
 // ===== VOICE & NLP ASISTEN KAS =====
 function bukaVoiceDenganLogin() {
   if (!requireLogin()) return;
@@ -1855,6 +1968,12 @@ function cekPerintahGlobalKas(teks) {
 function prosesInputKas(teks) {
   if (cekPerintahGlobalKas(teks)) return;
 
+  // Pilihan kandidat selalu ditangani lokal (tidak perlu ke AI)
+  if (kasWizard.step === 'ASK_KANDIDAT') {
+    prosesJawabanWizard(teks);
+    return;
+  }
+
   // Kalau login & online, selalu kirim ke Groq agar konteks ngobrol nyambung
   if (isLoggedIn() && navigator.onLine) {
     prosesTeksKas(teks);
@@ -1936,36 +2055,52 @@ function cekKelengkapanData(data, listData, sumber) {
   if (!data.nominal || data.nominal <= 0) {
     kasWizard.step = 'ASK_NOMINAL';
     kasWizard.data = { ...data, listData: listData, sumber: sumber };
-    tambahChatKas('system', data.replyAI || `Berapa nominalnya untuk "${data.keterangan || 'transaksi ini'}"?`);
+    tambahChatKas('system', data.replyAI || `Oke, untuk "${data.keterangan || 'transaksi ini'}", berapa nominalnya?`);
     return;
   }
 
   if (!data.intent) {
     kasWizard.step = 'ASK_TIPE';
     kasWizard.data = { ...data, listData: listData, sumber: sumber };
-    tambahChatKas('system', `Uang sebesar Rp ${data.nominal.toLocaleString('id-ID')} ini apa?`, true, [
-      {label: '⬇️ Pemasukan', value: 'Pemasukan'},
-      {label: '⬆️ Pengeluaran', value: 'Pengeluaran'},
-      {label: '💰 Tabungan', value: 'Tabungan'}
-    ]);
+    tambahChatKas('system',
+      data.replyAI || `Uang sebesar Rp ${data.nominal.toLocaleString('id-ID')} ini masuk atau keluar?`,
+      true, [
+        {label: '⬇️ Pemasukan', value: 'Pemasukan'},
+        {label: '⬆️ Pengeluaran', value: 'Pengeluaran'},
+        {label: '💰 Tabungan', value: 'Tabungan'}
+      ]);
     return;
   }
 
   if (!data.keterangan || data.keterangan.trim() === '') {
     kasWizard.step = 'ASK_KETERANGAN';
     kasWizard.data = { ...data, listData: listData, sumber: sumber };
-    tambahChatKas('system', `Ini dicatat untuk apa? (misal: Bensin, Gaji, Beli Buku)`);
+    tambahChatKas('system', data.replyAI || 'Ini buat apa ya?');
     return;
   }
 
-  // TAMBAHAN: Jika Tagihan/Hutang/Piutang tapi belum ada Jatuh Tempo
+  // --- CEK KANDIDAT KETERANGAN DARI KAMUS / RIWAYAT ---
+  const cekKet = cariKandidatKeterangan(data.keterangan || '');
+  if (cekKet.exact) {
+    data.keterangan = cekKet.exact;
+  } else if (cekKet.kandidat.length > 1) {
+    kasWizard.step = 'ASK_KANDIDAT';
+    kasWizard.data = { ...data, listData: listData, sumber: sumber, kandidat: cekKet.kandidat };
+    tambahChatKas('system', 'Maksudnya yang mana?', true, cekKet.kandidat.map(k => ({ label: k, value: k })));
+    return;
+  } else if (cekKet.kandidat.length === 1) {
+    data.keterangan = cekKet.kandidat[0];
+  }
+
   if (['hutang', 'piutang', 'tagihan'].includes(data.intent) && !data.jatuhTempo) {
     kasWizard.step = 'ASK_TEMPO';
     kasWizard.data = { ...data, listData: listData, sumber: sumber };
-    tambahChatKas('system', `Kapan batas akhir (jatuh tempo) untuk "${data.keterangan}"? (misal: tgl 20, besok, atau ketik tanggalnya)`, true, [
-      {label: 'Hari Ini', value: getTodayLocalYMD()},
-      {label: 'Besok', value: toYMD(new Date(new Date().setDate(new Date().getDate()+1)))}
-    ]);
+    tambahChatKas('system',
+      data.replyAI || `Kapan jatuh temponya? (misal: tgl 20, besok, atau tanggal)`,
+      true, [
+        {label: 'Hari Ini', value: getTodayLocalYMD()},
+        {label: 'Besok', value: toYMD(new Date(new Date().setDate(new Date().getDate()+1)))}
+      ]);
     return;
   }
 
@@ -2029,6 +2164,17 @@ function prosesJawabanWizard(teks) {
     }
     
     kasWizard.data.jatuhTempo = tgl;
+    kasWizard.step = 'IDLE';
+    cekKelengkapanData(kasWizard.data, kasWizard.data.listData, kasWizard.data.sumber);
+  } else if (kasWizard.step === 'ASK_KANDIDAT') {
+    const kand = kasWizard.data.kandidat || [];
+    const pilih = kand.find(k => k.toLowerCase() === input) ||
+                  kand.find(k => k.toLowerCase().indexOf(input) !== -1 || input.indexOf(k.toLowerCase()) !== -1);
+    if (!pilih) {
+      tambahChatKas('system', 'Pilih salah satu:', true, kand.map(k => ({ label: k, value: k })));
+      return;
+    }
+    kasWizard.data.keterangan = pilih;
     kasWizard.step = 'IDLE';
     cekKelengkapanData(kasWizard.data, kasWizard.data.listData, kasWizard.data.sumber);
   }
@@ -2127,6 +2273,11 @@ function eksekusiKonfirmasiKas() {
           pemilik: currentProfile === 'Semua' ? 'Bersama' : currentProfile,
           updatedAt: now
         });
+
+        // Auto-learn kamus dari transaksi suara/scan
+        if (data.keterangan && data.kategori) {
+          tambahKamusOtomatis(data.keterangan, data.kategori);
+        }
       }
     }
   });
@@ -2215,20 +2366,21 @@ function parseTeksKasLokal(teks) {
         segT = segT.replace(m[0], ' ');
     }
 
-    let intent = '';
-    if (/hutang|utang/i.test(segT)) intent = 'hutang';
-    else if (/piutang|dihutang/i.test(segT)) intent = 'piutang';
-    else if (/tagihan|bayar.*wifi|bayar.*listrik|iuran/i.test(segT)) intent = 'tagihan';
-    else if (/masuk|gaji|bonus|dapat|terima|jual/i.test(segT)) intent = 'pemasukan';
-    else if (/nabung|tabung|saving/i.test(segT)) intent = 'tabungan';
-    else if (/keluar|beli|bayar|jajan|bensin|makan|listrik/i.test(segT)) intent = 'pengeluaran';
+    let intent = detectJenisDariKamus(segT);
+    if (!intent) {
+      if (/masuk|gaji|bonus|dapat|terima|jual/i.test(segT)) intent = 'pemasukan';
+      else if (/nabung|tabung|saving/i.test(segT)) intent = 'tabungan';
+      else if (/keluar|beli|bayar|jajan|bensin|makan|listrik/i.test(segT)) intent = 'pengeluaran';
+    }
 
-    let kategori = 'Lainnya';
-    if (/bensin|transport|ojek|gojek|grab|parkir/i.test(segT)) kategori = 'Transportasi';
-    else if (/makan|minum|resto|warteg|jajan/i.test(segT)) kategori = 'Makanan & Minuman';
-    else if (/listrik|air|wifi|internet|pulsa|kos|sewa/i.test(segT)) kategori = 'Tagihan (Listrik/Air)';
-    else if (/gaji|bonus|thr|proyek/i.test(segT)) kategori = 'Gaji / Pemasukan';
-    else if (/sabun|odol|beras|minyak|sayur|telur/i.test(segT)) kategori = 'Belanja Harian';
+    let kategori = cariKategoriDariKamus(segT) || 'Lainnya';
+    if (kategori === 'Lainnya') {
+      if (/bensin|transport|ojek|gojek|grab|parkir/i.test(segT)) kategori = 'Transportasi';
+      else if (/makan|minum|resto|warteg|jajan/i.test(segT)) kategori = 'Makanan & Minuman';
+      else if (/listrik|air|wifi|internet|pulsa|kos|sewa/i.test(segT)) kategori = 'Tagihan (Listrik/Air)';
+      else if (/gaji|bonus|thr|proyek/i.test(segT)) kategori = 'Gaji / Pemasukan';
+      else if (/sabun|odol|beras|minyak|sayur|telur/i.test(segT)) kategori = 'Belanja Harian';
+    }
 
     let keterangan = segT.replace(/pemasukan|pengeluaran|masuk|keluar|beli|bayar|untuk|buat|yang|dong|ya|rp|uang/gi, '')
                   .replace(/[^a-z0-9\s]/gi, '')
