@@ -67,27 +67,32 @@
   </div>
 </div>
 
-<!-- Modal Sync -->
+<!-- Modal Login -->
 <div id="syncConfigModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
   <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl">
-    <div class="text-center mb-4">
-      <div class="text-4xl mb-2">🔗</div>
-      <h3 class="text-base font-extrabold text-slate-900">Sambungkan ke Spreadsheet</h3>
-      <p class="text-xs text-slate-500 mt-1">Masukkan Token API Anda.</p>
+    <div class="text-center mb-5">
+      <div class="w-12 h-12 mx-auto mb-3 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center text-2xl">🔐</div>
+      <h3 class="text-base font-extrabold text-slate-900">Login Aplikasi</h3>
+      <p class="text-xs text-slate-500 mt-1">Masukkan Token API untuk mengaktifkan Sync Cloud & Asisten AI (Mic/Kamera).</p>
     </div>
     <div class="space-y-3">
       <input type="hidden" id="syncUrlInput">
-      <div class="bg-blue-50 border border-blue-100 rounded-xl p-2.5 mb-3 text-[11px] text-blue-800">
-        🔒 URL Web App sudah tersambung otomatis. Cukup masukkan Token Anda di bawah.
+      <div class="bg-blue-50 border border-blue-100 rounded-xl p-3 text-[11px] text-blue-800 leading-relaxed">
+        🔒 <b>URL backend sudah otomatis.</b><br>
+        Anda hanya perlu memasukkan Token API.<br>
+        Sesi login aktif <b>3 hari</b> sejak terakhir aplikasi dibuka.
       </div>
       <div>
         <label class="block text-xs font-bold text-slate-600 mb-1">API Token</label>
-        <input type="password" id="syncTokenInput" placeholder="KAS_TOKEN_2026" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none">
+        <input type="password" id="syncTokenInput" placeholder="Contoh: KAS_TOKEN_2026" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm outline-none focus:border-orange-500">
+      </div>
+      <div class="text-[10px] text-slate-400 leading-relaxed">
+        💡 Data lokal di HP <b>tidak akan hilang</b> saat login maupun logout.
       </div>
     </div>
-    <div class="flex justify-end gap-2 mt-4">
-      <button type="button" onclick="tutupModalSync()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Batal</button>
-      <button type="button" onclick="simpanTokenSync()" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-orange-500 text-white">Hubungkan</button>
+    <div class="flex justify-end gap-2 mt-5">
+      <button type="button" onclick="tutupModalSync()" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Batal</button>
+      <button type="button" onclick="simpanTokenSync()" class="px-5 py-2.5 rounded-xl text-xs font-extrabold bg-orange-500 hover:bg-orange-600 text-white shadow-sm">🔑 Login</button>
     </div>
   </div>
 </div>
@@ -351,14 +356,16 @@
     </button>
 
     <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
-      <div class="flex justify-between items-center mb-4">
-        <h3 class="text-sm font-extrabold text-slate-800">Sinkronisasi Cloud</h3>
-        <span id="statusKoneksi" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-500">● Lokal</span>
+      <div class="flex justify-between items-center mb-2">
+        <h3 class="text-sm font-extrabold text-slate-800">Akun & Sinkronisasi</h3>
+        <span id="statusKoneksi" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-500">● Belum Login</span>
       </div>
-      <div class="grid grid-cols-2 gap-2 mb-4">
-        <button type="button" id="btnSyncSekarang" onclick="handleSyncButton()" class="px-3.5 py-3 rounded-xl bg-orange-500 text-white text-xs font-extrabold">☁️ Sync Sekarang</button>
+      <p class="text-[10px] text-slate-500 mb-4">Login dengan Token untuk mengaktifkan Sync Cloud dan Asisten AI. Data lokal tetap aman.</p>
+      <div class="grid grid-cols-2 gap-2 mb-3">
+        <button type="button" id="btnSyncSekarang" onclick="handleSyncButton()" class="px-3.5 py-3 rounded-xl bg-orange-500 text-white text-xs font-extrabold">🔑 Login</button>
         <button type="button" onclick="paksaTarikDataServer()" class="px-3.5 py-3 rounded-xl bg-slate-800 text-white text-xs font-extrabold">🔄 Paksa Tarik</button>
       </div>
+      <button type="button" id="btnLogoutKas" onclick="lepasSync()" class="hidden w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold mb-4">🚪 Logout (Data Lokal Tetap Aman)</button>
       <button type="button" id="btnInstallApp" onclick="klikInstallAplikasi()" class="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold transition shadow-sm mb-4">
         📲 Install Aplikasi di HP
       </button>
@@ -395,7 +402,7 @@
   </section>
 </main>
 
-<button id="btnVoiceKas" onclick="bukaModalVoiceKas()" class="fixed bottom-24 right-5 w-14 h-14 bg-orange-500 text-white rounded-full shadow-[0_4px_15px_rgba(249,115,22,0.5)] z-40 flex items-center justify-center text-2xl transition-transform active:scale-95 border-2 border-white">
+<button id="btnVoiceKas" onclick="bukaVoiceDenganLogin()" class="fixed bottom-24 right-5 w-14 h-14 bg-orange-500 text-white rounded-full shadow-[0_4px_15px_rgba(249,115,22,0.5)] z-40 flex items-center justify-center text-2xl transition-transform active:scale-95 border-2 border-white">
   🎤
 </button>
 
@@ -627,6 +634,8 @@ const DELETED_IDS_KEY = 'BUKU_KAS_DELETED_IDS_V1';
 const TRASH_KEY = 'BUKU_KAS_TRASH_V1';
 const LAST_SYNC_KEY = 'BUKU_KAS_LAST_SYNC';
 const LOCAL_RESET_KEY = 'BUKU_KAS_LOCAL_RESET_AT';
+const LOGIN_LAST_OPEN_KEY = 'BUKU_KAS_LOGIN_LAST_OPEN';
+const LOGIN_EXPIRE_DAYS = 3;
 const DEFAULT_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbzrLvV2xsCSxlBY1C1CLWDwvXSgPLa-J_B1yJDhgXuXrEWZGiUZPjE1q4JiR6jJfMSutw/exec';
 
 // ===== STATE =====
@@ -761,6 +770,37 @@ function muatKonfigurasiSync() {
 }
 function simpanTrash() { try { localStorage.setItem(TRASH_KEY, JSON.stringify(trashBin)); } catch (e) {} }
 
+// ===== LOGIN SESSION =====
+function isLoggedIn() {
+  if (!syncConfig.webAppUrl || !syncConfig.apiToken) return false;
+  const last = parseInt(localStorage.getItem(LOGIN_LAST_OPEN_KEY) || '0', 10);
+  if (!last) return false;
+  return (Date.now() - last) <= (LOGIN_EXPIRE_DAYS * 24 * 60 * 60 * 1000);
+}
+
+function checkLoginSession() {
+  if (!(syncConfig.webAppUrl && syncConfig.apiToken)) return;
+  const last = parseInt(localStorage.getItem(LOGIN_LAST_OPEN_KEY) || '0', 10);
+  const expired = !last || ((Date.now() - last) > (LOGIN_EXPIRE_DAYS * 24 * 60 * 60 * 1000));
+  if (expired) {
+    syncConfig.apiToken = '';
+    try { localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(syncConfig)); } catch (e) {}
+    localStorage.removeItem(LOGIN_LAST_OPEN_KEY);
+    showToast('Sesi login berakhir (3 hari tidak dibuka). Silakan login ulang.', 'error');
+  } else {
+    // Masih aktif -> reset hitungan dari hari ke-0 lagi
+    localStorage.setItem(LOGIN_LAST_OPEN_KEY, Date.now().toString());
+  }
+  updateStatusSyncUI();
+}
+
+function requireLogin() {
+  if (isLoggedIn()) return true;
+  showToast('Silakan login dulu dengan Token untuk memakai fitur ini.', 'error');
+  bukaModalSync();
+  return false;
+}
+
 // ===== QUEUE & DELETE =====
 function catatHapus(sheetKey, id) {
   if (!pendingDeletedIds[sheetKey]) pendingDeletedIds[sheetKey] = [];
@@ -791,8 +831,8 @@ function updateStatusSyncUI() {
   const badgeKonflik = document.getElementById('badgeKonflik');
   if (badgeKonek) {
     if (!navigator.onLine) { badgeKonek.textContent = '🔴 Offline'; badgeKonek.className = 'badge-k badge-offline'; }
-    else if (syncConfig.webAppUrl && syncConfig.apiToken) { badgeKonek.textContent = '🟢 Online • Sync'; badgeKonek.className = 'badge-k badge-online'; }
-    else { badgeKonek.textContent = '🔵 Lokal'; badgeKonek.className = 'badge-k badge-local'; }
+    else if (isLoggedIn()) { badgeKonek.textContent = '🟢 Online • Login'; badgeKonek.className = 'badge-k badge-online'; }
+    else { badgeKonek.textContent = '🔑 Belum Login'; badgeKonek.className = 'badge-k badge-local'; }
   }
   if (badgeAntrean) {
     if (syncQueue.length > 0) { badgeAntrean.textContent = '⏳ ' + syncQueue.length + ' Antrean'; badgeAntrean.classList.remove('hidden'); }
@@ -818,24 +858,28 @@ function updateStatusSyncUI() {
   }
   const btnSync = document.getElementById('btnSyncSekarang');
   if (btnSync) {
-    const connected = !!(syncConfig && syncConfig.webAppUrl && syncConfig.apiToken);
-    if (connected) {
-      btnSync.textContent = '🚫 Lepas Sync';
-      btnSync.className = 'px-3.5 py-3 rounded-xl bg-rose-500 text-white text-xs font-extrabold';
-      btnSync.setAttribute('onclick', 'lepasSync()');
-    } else {
+    if (isLoggedIn()) {
       btnSync.textContent = '☁️ Sync Sekarang';
       btnSync.className = 'px-3.5 py-3 rounded-xl bg-orange-500 text-white text-xs font-extrabold';
-      btnSync.setAttribute('onclick', 'handleSyncButton()');
+      btnSync.setAttribute('onclick', 'syncSekarangManual()');
+    } else {
+      btnSync.textContent = '🔑 Login';
+      btnSync.className = 'px-3.5 py-3 rounded-xl bg-blue-600 text-white text-xs font-extrabold';
+      btnSync.setAttribute('onclick', 'bukaModalSync()');
     }
+  }
+  const btnLogout = document.getElementById('btnLogoutKas');
+  if (btnLogout) {
+    if (isLoggedIn()) btnLogout.classList.remove('hidden');
+    else btnLogout.classList.add('hidden');
   }
   const statusEl = document.getElementById('statusKoneksi');
   if (statusEl) {
-    if (syncConfig.webAppUrl && syncConfig.apiToken) {
-      statusEl.textContent = '● Cloud Aktif';
+    if (isLoggedIn()) {
+      statusEl.textContent = '● Login Aktif';
       statusEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700';
     } else {
-      statusEl.textContent = '● Lokal';
+      statusEl.textContent = '● Belum Login';
       statusEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-500';
     }
   }
@@ -848,39 +892,65 @@ function bukaModalSync() {
   document.getElementById('syncConfigModal').classList.remove('hidden');
 }
 function tutupModalSync() { document.getElementById('syncConfigModal').classList.add('hidden'); }
+async function syncSekarangManual() {
+  if (!isLoggedIn()) { bukaModalSync(); return; }
+  if (!navigator.onLine) { showToast('Sedang offline. Coba lagi saat online.', 'error'); return; }
+  showToast('Sinkronisasi...');
+  await jalankanSyncOtomatis(true, false);
+  await tarikDataDariSheet(false);
+}
+
 function handleSyncButton() {
-  if (syncConfig.webAppUrl && syncConfig.apiToken) lepasSync();
+  if (isLoggedIn()) syncSekarangManual();
   else bukaModalSync();
 }
-function simpanTokenSync() {
+async function simpanTokenSync() {
   const url = DEFAULT_WEBAPP_URL.trim();
   const token = document.getElementById('syncTokenInput').value.trim();
   if (!url || token.length < 3) { showToast('Token wajib diisi.', 'error'); return; }
+
+  try {
+    const resp = await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token, action: 'verify' })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.success === false) {
+      showToast('Token salah / tidak valid.', 'error');
+      return;
+    }
+  } catch (err) {
+    showToast('Gagal verifikasi token: ' + err.message, 'error');
+    return;
+  }
+
   syncConfig = { webAppUrl: url, apiToken: token };
   try { localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(syncConfig)); } catch (e) {}
-  syncQueue = [];
-  try { localStorage.setItem(SYNC_QUEUE_KEY, '[]'); } catch (e) {}
-  pendingDeletedIds = { listKas: [] };
-  try { localStorage.setItem(DELETED_IDS_KEY, '{}'); } catch (e) {}
+  localStorage.setItem(LOGIN_LAST_OPEN_KEY, Date.now().toString());
   tutupModalSync();
   updateStatusSyncUI();
-  showToast('Menarik data dari Spreadsheet...');
-  setTimeout(() => tarikDataDariSheet(false), 400);
+  showToast('Login berhasil! Tekan Sync untuk menarik data.');
 }
 function lepasSync() {
-  bukaModalKonfirmasi('Lepas Sync', 'Putuskan koneksi ke Spreadsheet? Data lokal tetap aman.', function () {
-    syncConfig = { webAppUrl: '', apiToken: '' };
-    try { localStorage.removeItem(SYNC_CONFIG_KEY); } catch (e) {}
-    updateStatusSyncUI();
-    showToast('Koneksi dilepas.');
-  });
+  bukaModalKonfirmasi(
+    'Logout',
+    'Keluar dari sesi login?\n\nData lokal di HP tetap aman.\nNamun Sync Cloud dan Asisten AI (Mic/Kamera) tidak bisa dipakai sampai Anda login lagi.',
+    function () {
+      syncConfig = { webAppUrl: DEFAULT_WEBAPP_URL, apiToken: '' };
+      try { localStorage.removeItem(SYNC_CONFIG_KEY); } catch (e) {}
+      localStorage.removeItem(LOGIN_LAST_OPEN_KEY);
+      updateStatusSyncUI();
+      renderSemua();
+      showToast('Berhasil logout. Data lokal tetap aman.');
+    }
+  );
 }
 
 // ===== SYNC EKSEKUSI =====
 async function jalankanSyncOtomatis(silent, isForceOverwrite) {
   silent = silent !== false;
   updateStatusSyncUI();
-  if (!syncConfig.webAppUrl) { if (!silent) showToast('Atur URL & Token dulu.', 'error'); return; }
+  if (!isLoggedIn()) { if (!silent) showToast('Silakan login dulu.', 'error'); return; }
   if (!navigator.onLine) { if (!silent) showToast('Sedang offline.', 'error'); return; }
   if (isSyncRunning) return;
   isSyncRunning = true;
@@ -922,7 +992,7 @@ async function jalankanSyncOtomatis(silent, isForceOverwrite) {
 
 async function tarikDataDariSheet(silent) {
   silent = silent !== false;
-  if (!syncConfig.webAppUrl || !navigator.onLine || isSyncRunning) return;
+  if (!isLoggedIn() || !navigator.onLine || isSyncRunning) return;
   isSyncRunning = true;
   try {
     const resp = await fetch(syncConfig.webAppUrl, {
@@ -962,14 +1032,14 @@ async function tarikDataDariSheet(silent) {
 }
 
 function sinkronAwal() {
-  if (!navigator.onLine || !syncConfig.webAppUrl) return;
+  if (!navigator.onLine || !isLoggedIn()) return;
   if (localResetAt > 0 && (Date.now() - localResetAt) < 24 * 60 * 60 * 1000) return;
   if (syncQueue.length > 0 || Object.values(pendingDeletedIds).flat().length > 0) jalankanSyncOtomatis(true);
   else tarikDataDariSheet(true);
 }
 
 function paksaTarikDataServer() {
-  if (!syncConfig.webAppUrl) { showToast('Belum terhubung.', 'error'); return; }
+  if (!requireLogin()) return;
   bukaModalKonfirmasi('Paksa Tarik Data', 'Antrean lokal akan DIHAPUS dan diganti data dari Spreadsheet. Lanjutkan?', function () {
     localResetAt = Date.now();
     try { localStorage.setItem(LOCAL_RESET_KEY, localResetAt.toString()); } catch (e) {}
@@ -1064,7 +1134,7 @@ function mulaiAutoSyncBerkala() {
   if (autoSyncTimer) clearInterval(autoSyncTimer);
   autoSyncTimer = setInterval(function () {
     if (localResetAt > 0 && (Date.now() - localResetAt) < 24 * 60 * 60 * 1000) return;
-    if (navigator.onLine && syncConfig.webAppUrl && !isSyncRunning && syncQueue.length === 0) tarikDataDariSheet(true);
+    if (navigator.onLine && isLoggedIn() && !isSyncRunning && syncQueue.length === 0) tarikDataDariSheet(true);
   }, 60000);
 }
 
@@ -1607,6 +1677,11 @@ function renderAnggaran(totalPengeluaran, rentang) {
 }
 
 // ===== VOICE & NLP ASISTEN KAS =====
+function bukaVoiceDenganLogin() {
+  if (!requireLogin()) return;
+  bukaModalVoiceKas();
+}
+
 function bukaModalVoiceKas() {
   document.getElementById('modalVoiceKas').classList.remove('hidden');
   setTimeout(() => document.getElementById('modalVoiceKasContent').classList.remove('translate-y-full'), 10);
@@ -1734,6 +1809,21 @@ function kirimTeksKas() {
   tambahChatKas('user', text);
   inp.value = '';
   
+  // DETEKSI PERINTAH BATAL / ULANG
+  if (/^(batal|ulang|ulangi|reset|salah|gajadi|ga jadi)$/i.test(text)) {
+    kasWizard = { step: 'IDLE', data: {} };
+    parsedKasData = [];
+    document.getElementById('btnKonfirmasiKas').classList.add('hidden');
+    document.getElementById('btnEditKas').classList.add('hidden');
+    document.getElementById('chatKasContainer').innerHTML = `
+      <div class="flex justify-start">
+        <div class="bg-white border border-slate-200 text-slate-700 text-xs px-3 py-2 rounded-2xl rounded-tl-sm max-w-[85%] shadow-sm">
+          Baik, percakapan direset. Mau catat apa hari ini?
+        </div>
+      </div>`;
+    return;
+  }
+
   // Cek apakah bot sedang menunggu jawaban (Feedback Loop)
   if (kasWizard.step !== 'IDLE') {
     prosesJawabanWizard(text);
@@ -2097,9 +2187,13 @@ function parseTeksKasLokal(teks) {
 
     if (keterangan) keterangan = keterangan.charAt(0).toUpperCase() + keterangan.slice(1);
     
-    // Jangan paksa jadi pengeluaran, biarkan kosong agar bot bisa tanya
-    if (nominalDitemukan || intent || keterangan) {
+    // Hanya anggap valid jika ada nominalnya, ATAU ada intent yang jelas
+    if (nominalDitemukan && (keterangan || intent)) {
       hasil.push({ intent, nominal, keterangan, kategori, tanggal });
+    } else if (intent && keterangan) {
+      hasil.push({ intent, nominal: 0, keterangan, kategori, tanggal });
+    } else if (!intent && !nominalDitemukan) {
+      // Jika tidak ada nominal dan tidak ada intent (cuma teks random), abaikan
     }
   });
 
@@ -2691,6 +2785,7 @@ function prosesScanStruk(input) {
 window.onload = function () {
   muatState();
   muatKonfigurasiSync();
+  checkLoginSession();
   
   const savedBudget = localStorage.getItem('BUKU_KAS_BUDGET');
   if (savedBudget) currentBudget = parseInt(savedBudget, 10) || 0;
@@ -2707,8 +2802,11 @@ window.onload = function () {
   sinkronAwal();
   mulaiAutoSyncBerkala();
 };
-window.addEventListener('online', function () { updateStatusSyncUI(); if (syncConfig.webAppUrl) sinkronAwal(); });
+window.addEventListener('online', function () { updateStatusSyncUI(); if (isLoggedIn()) sinkronAwal(); });
 window.addEventListener('offline', function () { updateStatusSyncUI(); });
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState === 'visible') checkLoginSession();
+});
 
 // Registrasi Service Worker untuk PWA
 if ('serviceWorker' in navigator) {
