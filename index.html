@@ -662,14 +662,17 @@ function updateDashboardKas(ss) {
 
 function scanStrukKas(base64Image) {
   const props = PropertiesService.getScriptProperties();
-  const keys = [
+  const rawKeys = [
     props.getProperty('GROQ_API_KEY_KAS_1'),
+    props.getProperty('GROQ_API_KEY_KAS_2'),
+    props.getProperty('GROQ_API_KEY_KAS_3'),
     props.getProperty('GROQ_API_KEY_KAS'),
-    props.getProperty('GROQ_API_KEY_1')
-  ].filter(k => k && k.trim());
-  
+    props.getProperty('GROQ_API_KEY_1'),
+    props.getProperty('GROQ_API_KEY_2'),
+    props.getProperty('GROQ_API_KEY_3')
+  ];
+  const keys = [...new Set(rawKeys.filter(k => k && k.trim()))];
   if (keys.length === 0) return { success: false, message: 'API Key Groq belum diatur.' };
-  const key = keys[0];
 
   const url = 'https://api.groq.com/openai/v1/chat/completions';
   const prompt = `Ekstrak informasi dari struk belanja ini.
@@ -700,46 +703,48 @@ Jika items tidak ada, kosongkan array.`;
   ];
 
   let lastErr = '';
-  for (let i = 0; i < models.length; i++) {
-    const payload = {
-      model: models[i],
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'text', text: prompt },
-          { type: 'image_url', image_url: { url: base64Image } }
-        ]
-      }],
-      temperature: 0.1,
-      max_completion_tokens: 700,
-      reasoning_effort: 'none',
-      response_format: { type: 'json_object' }
-    };
+  for (let kIdx = 0; kIdx < keys.length; kIdx++) {
+    const key = keys[kIdx];
+    for (let mIdx = 0; mIdx < models.length; mIdx++) {
+      const payload = {
+        model: models[mIdx],
+        messages: [{
+          role: 'user',
+          content: [
+            { type: 'text', text: prompt },
+            { type: 'image_url', image_url: { url: base64Image } }
+          ]
+        }],
+        temperature: 0.1,
+        max_completion_tokens: 700,
+        reasoning_effort: 'none',
+        response_format: { type: 'json_object' }
+      };
 
-    try {
-      const resp = UrlFetchApp.fetch(url, {
-        method: 'post',
-        contentType: 'application/json',
-        headers: { 'Authorization': 'Bearer ' + key },
-        payload: JSON.stringify(payload),
-        muteHttpExceptions: true
-      });
-      const json = JSON.parse(resp.getContentText());
-      if (json.error) {
-        lastErr = models[i] + ': ' + json.error.message;
-        continue;
+      try {
+        const resp = UrlFetchApp.fetch(url, {
+          method: 'post',
+          contentType: 'application/json',
+          headers: { 'Authorization': 'Bearer ' + key },
+          payload: JSON.stringify(payload),
+          muteHttpExceptions: true
+        });
+        const json = JSON.parse(resp.getContentText());
+        if (json.error) {
+          lastErr = `Key ${kIdx + 1} / ${models[mIdx]}: ${json.error.message}`;
+          continue;
+        }
+        let content = json.choices[0].message.content || '';
+        const m = content.match(/\{[\s\S]*\}/);
+        if (!m) { lastErr = `Key ${kIdx + 1} / ${models[mIdx]}: bukan JSON`; continue; }
+        const hasil = JSON.parse(m[0]);
+        return { success: true, data: hasil };
+      } catch (e) {
+        lastErr = `Key ${kIdx + 1} / ${models[mIdx]}: ${e.message}`;
       }
-      let content = json.choices[0].message.content || '';
-      // Ambil JSON dari dalam teks
-      const m = content.match(/\{[\s\S]*\}/);
-      if (!m) { lastErr = models[i] + ': bukan JSON'; continue; }
-      const hasil = JSON.parse(m[0]);
-      return { success: true, data: hasil };
-    } catch (e) {
-      lastErr = models[i] + ': ' + e.message;
     }
   }
-  return { success: false, message: lastErr || 'Semua model vision gagal.' };
+  return { success: false, message: lastErr || 'Semua AI Vision gagal.' };
 }
 
 function ocrStrukKas(base64Image) {
