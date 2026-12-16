@@ -3351,6 +3351,27 @@ function kompresGambarStruk(file, maxSize = 1024, quality = 0.75) {
   });
 }
 
+// Validasi tanggal hasil scan struk: format YYYY-MM-DD dan masuk akal (maks 7 hari dari hari ini)
+function validasiTanggalStruk(tglAI) {
+  const raw = String(tglAI || '').trim();
+  if (!raw) return { valid: false, tanggal: getTodayLocalYMD(), alasan: 'tidak ditemukan' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return { valid: false, tanggal: getTodayLocalYMD(), alasan: 'format tidak valid' };
+  }
+  const p = raw.split('-').map(Number);
+  const dt = new Date(p[0], p[1] - 1, p[2]);
+  if (isNaN(dt.getTime())) {
+    return { valid: false, tanggal: getTodayLocalYMD(), alasan: 'tanggal tidak valid' };
+  }
+  const now = new Date();
+  const hariIni = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const selisihHari = Math.abs((dt - hariIni) / (1000 * 60 * 60 * 24));
+  if (selisihHari > 7) {
+    return { valid: false, tanggal: getTodayLocalYMD(), alasan: 'terlalu jauh dari hari ini' };
+  }
+  return { valid: true, tanggal: raw, alasan: '' };
+}
+
 // ===== SCAN STRUK (VISION) =====
 async function prosesScanStruk(input) {
   if (!input.files || input.files.length === 0) return;
@@ -3427,12 +3448,17 @@ async function prosesScanStruk(input) {
 
       tambahChatKas('system', `✅ Struk terbaca (AI): Rp ${Number(hasil.nominal).toLocaleString('id-ID')} - ${keteranganLengkap}`);
 
+      const cekTgl = validasiTanggalStruk(hasil.tanggal);
+      if (!cekTgl.valid && hasil.tanggal) {
+        tambahChatKas('system', `ℹ️ Tanggal dari struk (${hasil.tanggal}) diabaikan (${cekTgl.alasan}), memakai tanggal hari ini.`);
+      }
+
       let parsed = {
         intent: 'pengeluaran',
         nominal: Number(hasil.nominal) || 0,
         keterangan: keteranganLengkap,
         kategori: hasil.kategori || 'Lainnya',
-        tanggal: hasil.tanggal || getTodayLocalYMD()
+        tanggal: cekTgl.tanggal
       };
       const clean = JSON.parse(JSON.stringify(parsed));
       cekKelengkapanData(clean, [clean], '📷 AI Vision');
@@ -3448,12 +3474,17 @@ async function prosesScanStruk(input) {
         if (dataOcr.success && dataOcr.data) {
           let h = dataOcr.data;
           tambahChatKas('system', `✅ Struk terbaca (OCR): Rp ${Number(h.nominal).toLocaleString('id-ID')} - ${h.keterangan}`);
+          const cekTglOcr = validasiTanggalStruk(h.tanggal);
+          if (!cekTglOcr.valid && h.tanggal) {
+            tambahChatKas('system', `ℹ️ Tanggal dari struk (${h.tanggal}) diabaikan (${cekTglOcr.alasan}), memakai tanggal hari ini.`);
+          }
+
           let parsedOcr = {
             intent: 'pengeluaran',
             nominal: Number(h.nominal) || 0,
             keterangan: h.keterangan || 'Belanja Struk',
             kategori: h.kategori || 'Lainnya',
-            tanggal: h.tanggal || getTodayLocalYMD()
+            tanggal: cekTglOcr.tanggal
           };
           cekKelengkapanData(parsedOcr, [parsedOcr], '📷 OCR Google');
         } else {
