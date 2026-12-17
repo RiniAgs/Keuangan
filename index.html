@@ -2256,7 +2256,8 @@ async function prosesTeksKas(teks) {
           jatuhTempo: ai.jatuhTempo || kasWizard.data?.jatuhTempo || '',
           replyAI: replyAI
         };
-        sumber = '🤖 AI (Groq)';
+        const metaAI = data.meta || {};
+        sumber = '🤖 AI (Groq)' + (metaAI.keyIndex ? ` ${metaAI.keyIndex}` : '');
       }
     } catch (e) { console.error('Groq Error:', e); }
   }
@@ -3806,7 +3807,8 @@ async function prosesScanStruk(input) {
         const data = await resp.json();
         if (data.success && data.data) {
           hasil = data.data;
-          sumberScan = '📷 AI Vision';
+          const meta = data.meta || {};
+          sumberScan = meta.keyIndex ? `📷 AI Vision ${meta.keyIndex}` : '📷 AI Vision';
         } else if (scanMode === 'ai') {
           throw new Error(data.message || 'Format tidak dikenali');
         } else {
