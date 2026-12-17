@@ -396,9 +396,42 @@
       </div>
     </div>
 
+    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
+      <h3 class="text-sm font-extrabold text-slate-800 mb-1">Mode Scan Struk</h3>
+      <p class="text-[10px] text-slate-500 mb-3">Pilih metode yang dipakai saat scan foto struk.</p>
+      <select id="scanModeSelect" onchange="ubahModeScan(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 outline-none">
+        <option value="auto">Otomatis (AI → OCR)</option>
+        <option value="ai">AI Vision saja</option>
+        <option value="ocr">OCR Google saja</option>
+        <option value="off">Nonaktifkan Scan Foto</option>
+      </select>
+    </div>
+
+    <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100 mb-4">
+      <h3 class="text-sm font-extrabold text-slate-800 mb-1">Mode Command (Asisten)</h3>
+      <p class="text-[10px] text-slate-500 mb-3">Pilih mesin chat dan metode scan struk.</p>
+
+      <div class="mb-3">
+        <label class="block text-[10px] font-bold text-slate-500 mb-1">Mode Chat (Suara / Ketik)</label>
+        <select id="chatModeSelect" onchange="ubahModeChat(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 outline-none">
+          <option value="ai">🤖 AI (Groq)</option>
+          <option value="regex">⚙️ Regex (Lokal)</option>
+        </select>
+      </div>
+
+      <div>
+        <label class="block text-[10px] font-bold text-slate-500 mb-1">Scan Foto Struk</label>
+        <select id="scanModeSelect" onchange="ubahModeScan(this.value)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-700 outline-none">
+          <option value="auto">Otomatis (AI → OCR)</option>
+          <option value="ai">AI Vision saja</option>
+          <option value="ocr">OCR Google saja</option>
+          <option value="off">Nonaktifkan Scan Foto</option>
+        </select>
+      </div>
+    </div>
+
     <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-100">
       <h3 class="text-sm font-extrabold text-rose-600 mb-2">Zona Berbahaya</h3>
-      <p class="text-[10px] text-slate-500 mb-3">Data lokal HP akan dihapus. Data di Sheet TIDAK terhapus.</p>
       <button onclick="konfirmasiKosongkanSemua()" class="w-full py-3 rounded-xl bg-rose-500 text-white text-sm font-bold">🗑️ Hapus Semua Data Lokal</button>
     </div>
   </section>
@@ -653,6 +686,8 @@ const LOCAL_RESET_KEY = 'BUKU_KAS_LOCAL_RESET_AT';
 const LOGIN_LAST_OPEN_KEY = 'BUKU_KAS_LOGIN_LAST_OPEN';
 const LOGIN_EXPIRE_DAYS = 3;
 const PENDING_KEY = 'BUKU_KAS_PENDING_V1';
+const CHAT_MODE_KEY = 'BUKU_KAS_CHAT_MODE_V1';
+const SCAN_MODE_KEY = 'BUKU_KAS_SCAN_MODE_V1';
 const DEFAULT_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbzrLvV2xsCSxlBY1C1CLWDwvXSgPLa-J_B1yJDhgXuXrEWZGiUZPjE1q4JiR6jJfMSutw/exec';
 
 // ===== STATE =====
@@ -686,6 +721,8 @@ let parsedKasData = [];
 let kasWizard = { step: 'IDLE', data: {} };
 let kasChatLog = [];
 let editingFromVoiceItem = null;
+let chatMode = 'ai';
+let scanMode = 'auto';
 
 function toYMD(dt) {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -2151,7 +2188,23 @@ function prosesInputKas(teks) {
     return;
   }
 
-  // Kalau login & online, selalu kirim ke Groq agar konteks ngobrol nyambung
+  // MODE REGEX: jangan pernah panggil AI
+  if (chatMode === 'regex') {
+    if (kasWizard.step !== 'IDLE') {
+      prosesJawabanWizard(teks);
+      return;
+    }
+    const parsedLocal = parseTeksKasLokal(teks);
+    if (!parsedLocal) {
+      tambahChatKas('system', '❌ Maaf, sistem (mode Regex) tidak paham. Coba ketik ulang.');
+      return;
+    }
+    let listData = Array.isArray(parsedLocal) ? parsedLocal : [parsedLocal];
+    cekKelengkapanData(listData[0], listData, '⚙️ Regex (Lokal)');
+    return;
+  }
+
+  // MODE AI (default): perilaku sekarang
   if (isLoggedIn() && navigator.onLine) {
     prosesTeksKas(teks);
   } else if (kasWizard.step !== 'IDLE') {
@@ -3437,6 +3490,10 @@ function renderTagihan() {
 
 // ===== PILIH SUMBER FOTO =====
 function bukaPilihanFoto() {
+  if (scanMode === 'off') {
+    showToast('Scan foto sedang dinonaktifkan di Pengaturan.', 'error');
+    return;
+  }
   if (!isLoggedIn()) {
     showToast('Silakan login dulu untuk scan struk.', 'error');
     bukaModalSync();
@@ -3454,6 +3511,40 @@ function pilihSumberFoto(sumber) {
   } else {
     document.getElementById('inputFotoGaleri').click();
   }
+}
+
+// ===== MODE CHAT (AI / REGEX) & MODE SCAN =====
+function muatModeCommand() {
+  try {
+    const rawChat = localStorage.getItem(CHAT_MODE_KEY);
+    if (rawChat === 'ai' || rawChat === 'regex') chatMode = rawChat;
+  } catch (e) {}
+  try {
+    const rawScan = localStorage.getItem(SCAN_MODE_KEY);
+    if (rawScan && ['auto','ai','ocr','off'].includes(rawScan)) scanMode = rawScan;
+  } catch (e) {}
+  const selChat = document.getElementById('chatModeSelect');
+  if (selChat) selChat.value = chatMode;
+  const selScan = document.getElementById('scanModeSelect');
+  if (selScan) selScan.value = scanMode;
+}
+
+function ubahModeChat(val) {
+  chatMode = (val === 'regex') ? 'regex' : 'ai';
+  try { localStorage.setItem(CHAT_MODE_KEY, chatMode); } catch (e) {}
+  showToast('Mode Chat: ' + (chatMode === 'ai' ? 'AI (Groq)' : 'Regex (Lokal)'));
+}
+
+function ubahModeScan(val) {
+  scanMode = ['auto','ai','ocr','off'].includes(val) ? val : 'auto';
+  try { localStorage.setItem(SCAN_MODE_KEY, scanMode); } catch (e) {}
+  const label = {
+    auto: 'Otomatis (AI → OCR)',
+    ai: 'AI Vision saja',
+    ocr: 'OCR Google saja',
+    off: 'Nonaktif'
+  }[scanMode];
+  showToast('Mode Scan: ' + label);
 }
 
 // Kompres gambar agar di bawah batas ukuran Groq (max ~1024px)
@@ -3508,6 +3599,12 @@ async function prosesScanStruk(input) {
   if (!input.files || input.files.length === 0) return;
   const file = input.files[0];
 
+  if (scanMode === 'off') {
+    showToast('Scan foto sedang dinonaktifkan di Pengaturan.', 'error');
+    input.value = '';
+    return;
+  }
+
   if (!navigator.onLine) {
     tambahChatKas('system', '⚠️ Anda sedang offline. Silakan isi form manual di bawah ini.');
     setTimeout(() => {
@@ -3528,7 +3625,6 @@ async function prosesScanStruk(input) {
   tambahChatKas('system', '📸 Membaca struk Anda... Mohon tunggu.');
   document.getElementById('statusVoiceKas').textContent = 'Membaca struk...';
 
-  // Reset wizard saja; daftar pending dipertahankan agar multi-scan menumpuk
   kasWizard = { step: 'IDLE', data: {} };
 
   let base64Image;
@@ -3544,106 +3640,97 @@ async function prosesScanStruk(input) {
   }
 
   try {
-    const resp = await fetch(syncConfig.webAppUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        token: syncConfig.apiToken,
-        action: 'scan_struk',
-        image: base64Image
-      })
-    });
+    let hasil = null;
+    let sumberScan = '';
 
-    const data = await resp.json();
-
-    if (data.success && data.data) {
-      let hasil = data.data;
-      let detailItem = [];
-      if (hasil.items && Array.isArray(hasil.items)) {
-        hasil.items.forEach(it => {
-          const qty = Number(it.qty) || 1;
-          const satuan = String(it.satuan || '').trim().toLowerCase();
-          const nama = it.nama || 'Item';
-          if (satuan && satuan !== 'x' && satuan !== 'pcs') {
-            detailItem.push(`${qty} ${satuan} ${nama}`);
-          } else {
-            detailItem.push(`${qty}x ${nama}`);
-          }
-        });
-      }
-      let keteranganLengkap = hasil.keterangan || 'Belanja Struk';
-      if (detailItem.length > 0) keteranganLengkap += ` (${detailItem.join(', ')})`;
-
-      tambahChatKas('system', `✅ Struk terbaca (AI): Rp ${Number(hasil.nominal).toLocaleString('id-ID')} - ${keteranganLengkap}`);
-
-      const cekTgl = validasiTanggalStruk(hasil.tanggal);
-      if (!cekTgl.valid && hasil.tanggal) {
-        tambahChatKas('system', `ℹ️ Tanggal dari struk (${hasil.tanggal}) diabaikan (${cekTgl.alasan}), memakai tanggal hari ini.`);
-      }
-
-      let parsed = {
-        intent: 'pengeluaran',
-        nominal: Number(hasil.nominal) || 0,
-        keterangan: keteranganLengkap,
-        kategori: hasil.kategori || 'Lainnya',
-        tanggal: cekTgl.tanggal
-      };
-      const clean = JSON.parse(JSON.stringify(parsed));
-      if (!Array.isArray(parsedKasData)) parsedKasData = [];
-      if (clean.nominal > 0 && clean.keterangan) {
-        parsedKasData.push(clean);
-        kasWizard = { step: 'IDLE', data: {} };
-        tampilkanKonfirmasi('📷 AI Vision');
-      } else {
-        const prev = parsedKasData.slice();
-        cekKelengkapanData(clean, prev.concat([clean]), '📷 AI Vision');
-      }
-    } else {
-      // Fallback OCR Google
-      tambahChatKas('system', '⚠️ AI utama gagal: ' + (data.message || 'Format tidak dikenali') + '. Mencoba Backup OCR Google...');
+    // 1) AI Vision (mode auto / ai)
+    if (scanMode !== 'ocr') {
       try {
-        const respOcr = await fetch(syncConfig.webAppUrl, {
-          method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ token: syncConfig.apiToken, action: 'ocr_struk', image: base64Image })
+        const resp = await fetch(syncConfig.webAppUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            token: syncConfig.apiToken,
+            action: 'scan_struk',
+            image: base64Image
+          })
         });
-        const dataOcr = await respOcr.json();
-        if (dataOcr.success && dataOcr.data) {
-          let h = dataOcr.data;
-          tambahChatKas('system', `✅ Struk terbaca (OCR): Rp ${Number(h.nominal).toLocaleString('id-ID')} - ${h.keterangan}`);
-          const cekTglOcr = validasiTanggalStruk(h.tanggal);
-          if (!cekTglOcr.valid && h.tanggal) {
-            tambahChatKas('system', `ℹ️ Tanggal dari struk (${h.tanggal}) diabaikan (${cekTglOcr.alasan}), memakai tanggal hari ini.`);
-          }
-
-          let parsedOcr = {
-            intent: 'pengeluaran',
-            nominal: Number(h.nominal) || 0,
-            keterangan: h.keterangan || 'Belanja Struk',
-            kategori: h.kategori || 'Lainnya',
-            tanggal: cekTglOcr.tanggal
-          };
-          if (!Array.isArray(parsedKasData)) parsedKasData = [];
-          if (parsedOcr.nominal > 0 && parsedOcr.keterangan) {
-            parsedKasData.push(parsedOcr);
-            kasWizard = { step: 'IDLE', data: {} };
-            tampilkanKonfirmasi('📷 OCR Google');
-          } else {
-            const prev = parsedKasData.slice();
-            cekKelengkapanData(parsedOcr, prev.concat([parsedOcr]), '📷 OCR Google');
-          }
+        const data = await resp.json();
+        if (data.success && data.data) {
+          hasil = data.data;
+          sumberScan = '📷 AI Vision';
+        } else if (scanMode === 'ai') {
+          throw new Error(data.message || 'Format tidak dikenali');
         } else {
-          throw new Error(dataOcr.message || 'OCR gagal');
+          tambahChatKas('system', '⚠️ AI utama gagal: ' + (data.message || 'Format tidak dikenali') + '. Mencoba Backup OCR Google...');
         }
-      } catch (eOcr) {
-        tambahChatKas('system', '❌ Semua metode scan gagal: ' + eOcr.message + '. Silakan isi manual.');
-        setTimeout(() => {
-          tutupModalVoiceKas();
-          bukaModalTransaksi('Pengeluaran');
-        }, 1500);
+      } catch (errAI) {
+        if (scanMode === 'ai') throw errAI;
+        tambahChatKas('system', '⚠️ AI utama gagal: ' + errAI.message + '. Mencoba Backup OCR Google...');
       }
     }
+
+    // 2) OCR Google (mode auto / ocr)
+    if (!hasil && scanMode !== 'ai') {
+      const respOcr = await fetch(syncConfig.webAppUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ token: syncConfig.apiToken, action: 'ocr_struk', image: base64Image })
+      });
+      const dataOcr = await respOcr.json();
+      if (dataOcr.success && dataOcr.data) {
+        hasil = dataOcr.data;
+        sumberScan = '📷 OCR Google';
+      } else {
+        throw new Error(dataOcr.message || 'OCR gagal');
+      }
+    }
+
+    if (!hasil) throw new Error('Tidak ada metode scan yang berhasil.');
+
+    // 3) Normalisasi hasil
+    let detailItem = [];
+    if (hasil.items && Array.isArray(hasil.items)) {
+      hasil.items.forEach(it => {
+        const qty = Number(it.qty) || 1;
+        const satuan = String(it.satuan || '').trim().toLowerCase();
+        const nama = it.nama || 'Item';
+        if (satuan && satuan !== 'x' && satuan !== 'pcs') {
+          detailItem.push(`${qty} ${satuan} ${nama}`);
+        } else {
+          detailItem.push(`${qty}x ${nama}`);
+        }
+      });
+    }
+    let keteranganLengkap = hasil.keterangan || 'Belanja Struk';
+    if (detailItem.length > 0) keteranganLengkap += ` (${detailItem.join(', ')})`;
+
+    const cekTgl = validasiTanggalStruk(hasil.tanggal);
+    if (!cekTgl.valid && hasil.tanggal) {
+      tambahChatKas('system', `ℹ️ Tanggal dari struk (${hasil.tanggal}) diabaikan (${cekTgl.alasan}), memakai tanggal hari ini.`);
+    }
+
+    tambahChatKas('system', `✅ Struk terbaca (${sumberScan.replace('📷 ', '')}): Rp ${Number(hasil.nominal).toLocaleString('id-ID')} - ${keteranganLengkap}`);
+
+    let parsed = {
+      intent: 'pengeluaran',
+      nominal: Number(hasil.nominal) || 0,
+      keterangan: keteranganLengkap,
+      kategori: hasil.kategori || 'Lainnya',
+      tanggal: cekTgl.tanggal
+    };
+    const clean = JSON.parse(JSON.stringify(parsed));
+    if (!Array.isArray(parsedKasData)) parsedKasData = [];
+    if (clean.nominal > 0 && clean.keterangan) {
+      parsedKasData.push(clean);
+      kasWizard = { step: 'IDLE', data: {} };
+      tampilkanKonfirmasi(sumberScan);
+    } else {
+      const prev = parsedKasData.slice();
+      cekKelengkapanData(clean, prev.concat([clean]), sumberScan);
+    }
   } catch (err) {
-    tambahChatKas('system', '❌ Gagal scan: ' + err.message);
+    tambahChatKas('system', '❌ Gagal scan: ' + err.message + '. Silakan isi manual.');
     setTimeout(() => {
       tutupModalVoiceKas();
       bukaModalTransaksi('Pengeluaran');
@@ -3787,6 +3874,7 @@ window.onload = function () {
   muatState();
   muatKonfigurasiSync();
   checkLoginSession();
+  muatModeCommand();
 
   const adaPendingLama = muatPendingKasDariStorage();
   
