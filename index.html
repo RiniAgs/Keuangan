@@ -2814,6 +2814,11 @@ async function tesMegaMegaKas() {
   const backupLastSync = localStorage.getItem(LAST_SYNC_KEY);
   const backupLogin = localStorage.getItem(LOGIN_LAST_OPEN_KEY);
   const backupBudget = localStorage.getItem('BUKU_KAS_BUDGET');
+  const backupPending = localStorage.getItem(PENDING_KEY);
+  const backupChatModeKey = localStorage.getItem(CHAT_MODE_KEY);
+  const backupScanModeKey = localStorage.getItem(SCAN_MODE_KEY);
+  const backupChatMode = chatMode;
+  const backupScanMode = scanMode;
   const originalFetch = window.fetch;
   const originalKompres = window.kompresGambarStruk;
 
@@ -2842,6 +2847,15 @@ async function tesMegaMegaKas() {
   localStorage.setItem(SYNC_QUEUE_KEY, '[]');
   localStorage.setItem(DELETED_IDS_KEY, '{}');
   localStorage.setItem(TRASH_KEY, '[]');
+  
+  // Reset state pending & mode untuk kondisi tes bersih
+  parsedKasData = [];
+  kasWizard = { step: 'IDLE', data: {} };
+  kasChatLog = [];
+  editingFromVoiceItem = null;
+  try { localStorage.removeItem(PENDING_KEY); } catch (e) {}
+  chatMode = 'ai';
+  scanMode = 'auto';
   
   periodeKas = 'bulanan';
   filterTipeAktif = 'semua';
@@ -3165,6 +3179,141 @@ async function tesMegaMegaKas() {
     tutupModalTagihan();
     await delay(400);
 
+    // ==========================================
+    // FASE 11: MODE CHAT (AI/REGEX) & MODE SCAN
+    // ==========================================
+    console.log("\n📌 FASE 11: Mode Chat & Mode Scan");
+
+    syncConfig.webAppUrl = 'https://dummy.com';
+    syncConfig.apiToken = 'DUMMY_TOKEN';
+    localStorage.setItem(LOGIN_LAST_OPEN_KEY, Date.now().toString());
+    window.kompresGambarStruk = async () => 'data:image/jpeg;base64,dummy';
+
+    let fetchCountAI = 0;
+    let fetchCountOCR = 0;
+    window.fetch = async (url, options) => {
+      let body = {};
+      try { body = JSON.parse(options.body); } catch(e) {}
+      if (body.action === 'groq') fetchCountAI++;
+      if (body.action === 'scan_struk') fetchCountAI++;
+      if (body.action === 'ocr_struk') fetchCountOCR++;
+      return { json: async () => ({ success: true,
+        data: {
+          data: { intent: 'pengeluaran', nominal: 50000, keterangan: 'Bensin', kategori: 'Transportasi' },
+          nominal: 120000, keterangan: 'Belanja Bulanan', kategori: 'Belanja Harian',
+          tanggal: getTodayLocalYMD()
+        }
+      }) };
+    };
+
+    // 11.1 Mode Chat Regex: tidak memanggil AI
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    chatMode = 'regex';
+    fetchCountAI = 0;
+    prosesInputKas("beli bensin 50rb");
+    await delay(150);
+    cek("Chat Regex: fetch AI tidak dipanggil", fetchCountAI === 0);
+    cek("Chat Regex: hasil masuk pending", parsedKasData.length === 1);
+
+    // 11.2 Mode Chat AI: memanggil Groq
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    chatMode = 'ai';
+    fetchCountAI = 0;
+    prosesInputKas("beli bensin 50rb");
+    await delay(200);
+    cek("Chat AI: fetch groq dipanggil", fetchCountAI > 0);
+
+    // 11.3 ubahModeChat persist
+    ubahModeChat('regex');
+    cek("ubahModeChat('regex') -> chatMode", chatMode === 'regex');
+    cek("ubahModeChat('regex') -> localStorage", localStorage.getItem(CHAT_MODE_KEY) === 'regex');
+    ubahModeChat('ai');
+    cek("ubahModeChat('ai') -> chatMode", chatMode === 'ai');
+
+    // 11.4 ubahModeScan persist
+    ubahModeScan('ocr');
+    cek("ubahModeScan('ocr') -> scanMode", scanMode === 'ocr');
+    cek("ubahModeScan('ocr') -> localStorage", localStorage.getItem(SCAN_MODE_KEY) === 'ocr');
+
+    // 11.5 Scan Mode OCR: skip AI
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    scanMode = 'ocr';
+    fetchCountAI = 0; fetchCountOCR = 0;
+    await prosesScanStruk({ files: [{ name: 'a.jpg', size: 1000 }] });
+    await delay(100);
+    cek("Scan OCR: AI tidak dipanggil", fetchCountAI === 0);
+    cek("Scan OCR: OCR dipanggil", fetchCountOCR === 1);
+    cek("Scan OCR: hasil masuk pending", parsedKasData.length === 1);
+
+    // 11.6 Scan Mode AI: skip OCR
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    scanMode = 'ai';
+    fetchCountAI = 0; fetchCountOCR = 0;
+    await prosesScanStruk({ files: [{ name: 'b.jpg', size: 1000 }] });
+    await delay(100);
+    cek("Scan AI: AI dipanggil", fetchCountAI === 1);
+    cek("Scan AI: OCR tidak dipanggil", fetchCountOCR === 0);
+
+    // 11.7 Scan Mode Off: diblokir
+    parsedKasData = [];
+    scanMode = 'off';
+    fetchCountAI = 0; fetchCountOCR = 0;
+    await prosesScanStruk({ files: [{ name: 'c.jpg', size: 1000 }] });
+    await delay(50);
+    cek("Scan Off: fetch tidak dipanggil", fetchCountAI === 0 && fetchCountOCR === 0);
+    cek("Scan Off: pending tetap kosong", parsedKasData.length === 0);
+
+    // 11.8 Multi-scan accumulation
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    scanMode = 'auto';
+    await prosesScanStruk({ files: [{ name: 'd1.jpg', size: 1000 }] });
+    await delay(100);
+    await prosesScanStruk({ files: [{ name: 'd2.jpg', size: 1000 }] });
+    await delay(100);
+    cek("Multi-scan: 2 item menumpuk", parsedKasData.length === 2);
+
+    // 11.9 Pending tersimpan di localStorage
+    cek("Pending tersimpan di localStorage", !!localStorage.getItem(PENDING_KEY));
+    const pendingRaw = JSON.parse(localStorage.getItem(PENDING_KEY));
+    cek("Isi pending di localStorage cocok", pendingRaw.parsedKasData.length === 2);
+
+    // 11.10 hapusPendingKas perbarui storage
+    hapusPendingKas(0);
+    await delay(50);
+    cek("hapusPendingKas kurangi pending di memori", parsedKasData.length === 1);
+    const pendingRawAfter = JSON.parse(localStorage.getItem(PENDING_KEY));
+    cek("hapusPendingKas kurangi pending di storage", pendingRawAfter.parsedKasData.length === 1);
+
+    // 11.11 batal hapus PENDING_KEY
+    cekPerintahGlobalKas("batal");
+    await delay(50);
+    cek("batal: parsedKasData kosong", parsedKasData.length === 0);
+    cek("batal: PENDING_KEY dihapus", !localStorage.getItem(PENDING_KEY));
+
+    // 11.12 simpan nomor 1: subset
+    parsedKasData = [
+      { intent: 'pengeluaran', nominal: 10000, keterangan: 'Nomor Satu', kategori: 'Lainnya', tanggal: getTodayLocalYMD() },
+      { intent: 'pengeluaran', nominal: 20000, keterangan: 'Nomor Dua', kategori: 'Lainnya', tanggal: getTodayLocalYMD() },
+      { intent: 'pengeluaran', nominal: 30000, keterangan: 'Nomor Tiga', kategori: 'Lainnya', tanggal: getTodayLocalYMD() }
+    ];
+    kasWizard = { step: 'IDLE', data: {} };
+    document.getElementById('btnKonfirmasiKas').disabled = false;
+    const listBeforeMode = state.listKas.length;
+
+    cekPerintahGlobalKas("simpan nomor 1");
+    await delay(150);
+    cek("simpan nomor 1: hanya 1 yang tersimpan", state.listKas.length === listBeforeMode + 1);
+    cek("simpan nomor 1: sisa 2 pending", parsedKasData.length === 2);
+    cek("simpan nomor 1: yang tersimpan = Nomor Satu", state.listKas[state.listKas.length - 1].keterangan === 'Nomor Satu');
+
+    tutupModalVoiceKas(true);
+    await delay(400);
+
   } catch (err) {
     console.error("💥 ERROR FATAL SAAT PENGUJIAN:", err);
     gagal++;
@@ -3181,6 +3330,16 @@ async function tesMegaMegaKas() {
     if (backupLastSync) localStorage.setItem(LAST_SYNC_KEY, backupLastSync); else localStorage.removeItem(LAST_SYNC_KEY);
     if (backupLogin) localStorage.setItem(LOGIN_LAST_OPEN_KEY, backupLogin); else localStorage.removeItem(LOGIN_LAST_OPEN_KEY);
     if (backupBudget) localStorage.setItem('BUKU_KAS_BUDGET', backupBudget); else localStorage.removeItem('BUKU_KAS_BUDGET');
+    if (backupPending) localStorage.setItem(PENDING_KEY, backupPending); else localStorage.removeItem(PENDING_KEY);
+    if (backupChatModeKey) localStorage.setItem(CHAT_MODE_KEY, backupChatModeKey); else localStorage.removeItem(CHAT_MODE_KEY);
+    if (backupScanModeKey) localStorage.setItem(SCAN_MODE_KEY, backupScanModeKey); else localStorage.removeItem(SCAN_MODE_KEY);
+    chatMode = backupChatMode || 'ai';
+    scanMode = backupScanMode || 'auto';
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    kasChatLog = [];
+    editingFromVoiceItem = null;
+    hapusPendingKasStorage();
 
     clearTimeout(syncDebounceTimer);
     syncDebounceTimer = null;
