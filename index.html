@@ -3490,8 +3490,9 @@ async function tesMegaMegaKas() {
     // 13.1 Setup state: defisit karena tabungan + kategori naik
     state = { listKas: [], tagihanList: [], kamusList: [] };
     const _tglNow = getTodayLocalYMD();
+    // 40 hari lalu → dijamin jatuh di bulan sebelumnya
     const _tglPrev = (function(){
-      const d = new Date(); d.setDate(d.getDate() - 10);
+      const d = new Date(); d.setDate(d.getDate() - 40);
       return toYMD(d);
     })();
 
@@ -3518,7 +3519,8 @@ async function tesMegaMegaKas() {
     cek("Diagnosis: pemasukan 2jt", diag.pemasukan === 2000000);
     cek("Diagnosis: tabungan 1.5jt", diag.tabungan === 1500000);
     cek("Diagnosis: status defisit", diag.status === 'defisit');
-    cek("Diagnosis: selisih -300rb", diag.selisih === -300000);
+    // 2.000.000 - 850.000 (Makan 800k + 5x Kopi 50k) - 1.500.000 = -350.000
+    cek("Diagnosis: selisih -350rb", diag.selisih === -350000);
     cek("Diagnosis: 1 tagihan belum lunas", diag.tagihanBelumLunas.length === 1);
     cek("Diagnosis: totalHutang 300rb", diag.totalHutang === 300000);
     cek("Diagnosis: transaksi kecil berulang terdeteksi", diag.kecilBerulang.length === 1 && diag.kecilBerulang[0].count === 5);
@@ -3539,6 +3541,7 @@ async function tesMegaMegaKas() {
     const diagBulan = hitungDiagnosisKas();
     cek("Diagnosis bulanan: deltas terisi (Makanan naik)",
       diagBulan.deltas.some(t => t.kategori === 'Makanan & Minuman'));
+    // Sanity: pemasukan 2jt, tabungan 1.5jt, pengeluaran 800k+50k (Kopi hari ini tidak masuk karena kemarin → tidak masuk bulan lalu)
 
     // 13.4 mintaSaranKasAI dengan mock
     syncConfig.webAppUrl = 'https://dummy.com';
