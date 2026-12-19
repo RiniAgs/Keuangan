@@ -432,7 +432,7 @@
 
 <!-- Modal Voice Kas -->
 <div id="modalVoiceKas" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
-  <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 h-[80vh] sm:h-auto sm:max-h-[85vh] flex flex-col transition-transform translate-y-full sm:translate-y-0" id="modalVoiceKasContent">
+  <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 min-h-[80vh] max-h-[95vh] sm:min-h-0 sm:h-auto sm:max-h-[85vh] flex flex-col transition-transform translate-y-full sm:translate-y-0" id="modalVoiceKasContent">
     <div class="flex justify-between items-center mb-4 shrink-0">
       <div>
         <h2 class="text-lg font-extrabold text-slate-900">🤖 Asisten Kas</h2>
@@ -467,7 +467,7 @@
     </div>
 
     <!-- Daftar Transaksi Pending (Card) -->
-    <div id="pendingKasContainer" class="hidden shrink-0 mb-2 max-h-40 overflow-y-auto space-y-1.5"></div>
+    <div id="pendingKasContainer" class="hidden shrink-0 mb-2 max-h-[30vh] overflow-y-auto space-y-1.5 pr-1"></div>
 
     <div class="flex bg-slate-100 p-1 rounded-xl mb-3 shrink-0">
       <button id="tabVoiceKas" type="button" onclick="switchModeKas('voice')" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-800 shadow-sm transition">🎤 Suara</button>
@@ -2468,7 +2468,7 @@ function renderPendingKasCards() {
       <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-sm">
         <div class="min-w-0 flex-1">
           <div class="text-[10px] font-extrabold text-slate-800 truncate">${idx + 1}. ${esc(p.keterangan || 'Tanpa Keterangan')}</div>
-          <div class="text-[9px] text-slate-500">${label} • Rp ${Number(p.nominal || 0).toLocaleString('id-ID')} • ${esc(p.kategori || 'Lainnya')}</div>
+          <div class="text-[9px] text-slate-500 truncate">${label} • Rp ${Number(p.nominal || 0).toLocaleString('id-ID')} • ${esc(p.kategori || 'Lainnya')} • ${formatTanggal(p.tanggal || getTodayLocalYMD())}${p.jatuhTempo ? ' • Tempo ' + formatTanggal(p.jatuhTempo) : ''}</div>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button type="button" onclick="bukaModalDariVoice(${idx})" class="px-1.5 py-1 rounded-lg bg-blue-50 text-blue-600 text-[9px] font-bold">✏️</button>
@@ -3830,7 +3830,10 @@ async function prosesScanStruk(input) {
       const dataOcr = await respOcr.json();
       if (dataOcr.success && dataOcr.data) {
         hasil = dataOcr.data;
-        sumberScan = '📷 OCR Google';
+        const metaOcr = dataOcr.meta || {};
+        if (metaOcr.source === 'anchor') sumberScan = '📷 OCR Kamus (' + (metaOcr.merchant || '') + ')';
+        else if (metaOcr.source === 'groq_text') sumberScan = '📷 OCR + AI Text';
+        else sumberScan = '📷 OCR Google';
       } else {
         throw new Error(dataOcr.message || 'OCR gagal');
       }
@@ -3844,16 +3847,30 @@ async function prosesScanStruk(input) {
       hasil.items.forEach(it => {
         const qty = Number(it.qty) || 1;
         const satuan = String(it.satuan || '').trim().toLowerCase();
-        const nama = it.nama || 'Item';
+        const nama = String(it.nama || 'Item').trim();
+        const harga = Number(it.harga) || 0;
+
+        let teks = '';
         if (satuan && satuan !== 'x' && satuan !== 'pcs') {
-          detailItem.push(`${qty} ${satuan} ${nama}`);
+          teks = `${qty} ${satuan} ${nama}`;
+        } else if (qty > 1) {
+          teks = `${qty}x ${nama}`;
         } else {
-          detailItem.push(`${qty}x ${nama}`);
+          teks = nama;
         }
+        if (harga > 0) teks += ` ${harga.toLocaleString('id-ID')}`;
+        detailItem.push(teks);
       });
     }
     let keteranganLengkap = hasil.keterangan || 'Belanja Struk';
-    if (detailItem.length > 0) keteranganLengkap += ` (${detailItem.join(', ')})`;
+    if (detailItem.length > 0) {
+      const maxItems = 6;
+      if (detailItem.length > maxItems) {
+        keteranganLengkap += ` (${detailItem.slice(0, maxItems).join(', ')}, +${detailItem.length - maxItems} lainnya)`;
+      } else {
+        keteranganLengkap += ` (${detailItem.join(', ')})`;
+      }
+    }
 
     const cekTgl = validasiTanggalStruk(hasil.tanggal);
     if (!cekTgl.valid && hasil.tanggal) {
