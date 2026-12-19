@@ -3482,6 +3482,99 @@ async function tesMegaMegaKas() {
     parsedKasData = [];
     kasWizard = { step: 'IDLE', data: {} };
 
+    // ==========================================
+    // FASE 13: DIAGNOSIS KEUANGAN & SARAN AI
+    // ==========================================
+    console.log("\n📌 FASE 13: Diagnosis Keuangan & Saran AI");
+
+    // 13.1 Setup state: defisit karena tabungan + kategori naik
+    state = { listKas: [], tagihanList: [], kamusList: [] };
+    const _tglNow = getTodayLocalYMD();
+    const _tglPrev = (function(){
+      const d = new Date(); d.setDate(d.getDate() - 10);
+      return toYMD(d);
+    })();
+
+    // Pemasukan bulan ini 2jt
+    state.listKas.push({ id: 'DIAG-P1', tipe: 'Pemasukan', nominal: 2000000, tanggal: _tglNow, jam: '08:00', kategori: 'Gaji / Pemasukan', keterangan: 'Gaji', pemilik: 'Bersama', updatedAt: new Date().toISOString() });
+    // Tabungan 1.5jt → bikin defisit
+    state.listKas.push({ id: 'DIAG-T1', tipe: 'Tabungan', nominal: 1500000, tanggal: _tglNow, jam: '08:10', kategori: 'Tabungan (Cash)', keterangan: 'Nabung', pemilik: 'Bersama', updatedAt: new Date().toISOString() });
+    // Pengeluaran Makanan 800rb (naik dari 200rb di periode lalu)
+    state.listKas.push({ id: 'DIAG-E1', tipe: 'Pengeluaran', nominal: 800000, tanggal: _tglNow, jam: '12:00', kategori: 'Makanan & Minuman', keterangan: 'Makan', pemilik: 'Bersama', updatedAt: new Date().toISOString() });
+    state.listKas.push({ id: 'DIAG-E1P', tipe: 'Pengeluaran', nominal: 200000, tanggal: _tglPrev, jam: '12:00', kategori: 'Makanan & Minuman', keterangan: 'Makan', pemilik: 'Bersama', updatedAt: new Date().toISOString() });
+    // Transaksi kecil berulang: 5x kopi 10rb
+    for (let i = 0; i < 5; i++) {
+      state.listKas.push({ id: 'DIAG-K' + i, tipe: 'Pengeluaran', nominal: 10000, tanggal: _tglNow, jam: '09:00', kategori: 'Makanan & Minuman', keterangan: 'Kopi', pemilik: 'Bersama', updatedAt: new Date().toISOString() });
+    }
+    // Tagihan hutang belum lunas
+    state.tagihanList.push({ id: 'DIAG-H1', tanggal: _tglNow, nama: 'Hutang Test', tipe: 'Hutang', nominal: 300000, jatuhTempo: _tglNow, status: 'Belum Lunas', catatan: '', updatedAt: new Date().toISOString() });
+
+    periodeKas = 'harian';
+    document.getElementById('tanggalAcuanKas').value = _tglNow;
+    setPeriodeKas('harian');
+    await delay(50);
+
+    const diag = hitungDiagnosisKas();
+    cek("Diagnosis: pemasukan 2jt", diag.pemasukan === 2000000);
+    cek("Diagnosis: tabungan 1.5jt", diag.tabungan === 1500000);
+    cek("Diagnosis: status defisit", diag.status === 'defisit');
+    cek("Diagnosis: selisih -300rb", diag.selisih === -300000);
+    cek("Diagnosis: 1 tagihan belum lunas", diag.tagihanBelumLunas.length === 1);
+    cek("Diagnosis: totalHutang 300rb", diag.totalHutang === 300000);
+    cek("Diagnosis: transaksi kecil berulang terdeteksi", diag.kecilBerulang.length === 1 && diag.kecilBerulang[0].count === 5);
+    cek("Diagnosis: top3 kategori ada Makanan", diag.top3.some(t => t.kategori === 'Makanan & Minuman'));
+
+    // 13.2 renderDiagnosisKas menghasilkan HTML
+    renderDiagnosisKas();
+    const diagHTML = document.getElementById('listDiagnosis').innerHTML;
+    cek("Render diagnosis: ada 'Defisit'", diagHTML.includes('Defisit'));
+    cek("Render diagnosis: ada 'Tabungan'", diagHTML.includes('Tabungan'));
+    cek("Render diagnosis: ada tombol Saran AI", diagHTML.includes('Minta Saran AI'));
+
+    // 13.3 Delta kategori vs periode lalu (butuh rentang)
+    periodeKas = 'bulanan';
+    document.getElementById('tanggalAcuanKas').value = _tglNow;
+    setPeriodeKas('bulanan');
+    await delay(50);
+    const diagBulan = hitungDiagnosisKas();
+    cek("Diagnosis bulanan: deltas terisi (Makanan naik)",
+      diagBulan.deltas.some(t => t.kategori === 'Makanan & Minuman'));
+
+    // 13.4 mintaSaranKasAI dengan mock
+    syncConfig.webAppUrl = 'https://dummy.com';
+    syncConfig.apiToken = 'DUMMY_TOKEN';
+    localStorage.setItem(LOGIN_LAST_OPEN_KEY, Date.now().toString());
+    window.fetch = async (url, options) => {
+      let body = {};
+      try { body = JSON.parse(options.body); } catch(e) {}
+      if (body.action === 'saran_kas') {
+        return { json: async () => ({ success: true, saran: 'Saran test: kurangi jajan kopi.' }) };
+      }
+      return { json: async () => ({ success: true }) };
+    };
+    await mintaSaranKasAI();
+    await delay(50);
+    cek("Saran AI: teks saran muncul di DOM",
+      document.getElementById('saranAIResult').innerHTML.includes('Saran test'));
+
+    // 13.5 Saran AI gagal (limit)
+    window.fetch = async (url, options) => {
+      let body = {};
+      try { body = JSON.parse(options.body); } catch(e) {}
+      if (body.action === 'saran_kas') {
+        return { json: async () => ({ success: false, message: 'Groq limit' }) };
+      }
+      return { json: async () => ({ success: true }) };
+    };
+    await mintaSaranKasAI();
+    await delay(50);
+    cek("Saran AI gagal: pesan error tampil",
+      document.getElementById('saranAIResult').innerHTML.includes('Groq limit'));
+
+    // Bersihkan state uji diagnosis
+    state = { listKas: [], tagihanList: [], kamusList: [] };
+    simpanState();
+
   } catch (err) {
     console.error("💥 ERROR FATAL SAAT PENGUJIAN:", err);
     gagal++;
