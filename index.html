@@ -684,6 +684,7 @@ const LOGIN_LAST_OPEN_KEY = 'BUKU_KAS_LOGIN_LAST_OPEN';
 const LOGIN_EXPIRE_DAYS = 3;
 const PENDING_KEY = 'BUKU_KAS_PENDING_V1';
 const CHAT_MODE_KEY = 'BUKU_KAS_CHAT_MODE_V1';
+const SYNC_AUTO_KEY = 'BUKU_KAS_SYNC_AUTO';
 const SCAN_MODE_KEY = 'BUKU_KAS_SCAN_MODE_V1';
 const DEFAULT_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbzrLvV2xsCSxlBY1C1CLWDwvXSgPLa-J_B1yJDhgXuXrEWZGiUZPjE1q4JiR6jJfMSutw/exec';
 
@@ -720,6 +721,7 @@ let kasChatLog = [];
 let editingFromVoiceItem = null;
 let chatMode = 'ai';
 let scanMode = 'auto';
+let syncAutoEnabled = true;
 
 function toYMD(dt) {
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -867,7 +869,7 @@ function catatHapus(sheetKey, id) {
   }
 
   updateStatusSyncUI();
-  if (isLoggedIn() && navigator.onLine && syncConfig.webAppUrl && syncConfig.apiToken) {
+  if (syncAutoEnabled && isLoggedIn() && navigator.onLine && syncConfig.webAppUrl && syncConfig.apiToken) {
     clearTimeout(syncDebounceTimer);
     syncDebounceTimer = setTimeout(() => jalankanSyncOtomatis(true), 800);
   }
@@ -876,7 +878,7 @@ function simpanAntreanSync(aksi, detail) {
   syncQueue.push({ id: 'SYNC-' + Date.now(), aksi, detail: detail || {}, waktu: getWaktuLokal() });
   try { localStorage.setItem(SYNC_QUEUE_KEY, JSON.stringify(syncQueue)); } catch (e) {}
   updateStatusSyncUI();
-  if (isLoggedIn() && navigator.onLine && syncConfig.webAppUrl && syncConfig.apiToken) {
+  if (syncAutoEnabled && isLoggedIn() && navigator.onLine && syncConfig.webAppUrl && syncConfig.apiToken) {
     clearTimeout(syncDebounceTimer);
     syncDebounceTimer = setTimeout(() => jalankanSyncOtomatis(true), 800);
   }
@@ -925,22 +927,36 @@ function updateStatusSyncUI() {
       lblWaktu.textContent = d.toLocaleTimeString('id-ID') + ' - ' + d.toLocaleDateString('id-ID');
     } else lblWaktu.textContent = 'Belum pernah';
   }
-  const btnSync = document.getElementById('btnSyncSekarang');
-  if (btnSync) {
+  // Tombol Auth: Login / Logout
+  const btnAuth = document.getElementById('btnSyncSekarang');
+  if (btnAuth) {
     if (isLoggedIn()) {
-      btnSync.textContent = '🚫 Lepas Sync';
-      btnSync.className = 'px-3.5 py-3 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold';
-      btnSync.setAttribute('onclick', 'lepasSync()');
+      btnAuth.textContent = '🚪 Logout';
+      btnAuth.className = 'px-3.5 py-3 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold';
+      btnAuth.setAttribute('onclick', 'lepasSync()');
     } else {
-      btnSync.textContent = '🔑 Login';
-      btnSync.className = 'px-3.5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold';
-      btnSync.setAttribute('onclick', 'bukaModalSync()');
+      btnAuth.textContent = '🔑 Login';
+      btnAuth.className = 'px-3.5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold';
+      btnAuth.setAttribute('onclick', 'bukaModalSync()');
     }
   }
-  const btnSyncManual = document.getElementById('btnSyncManual');
-  if (btnSyncManual) {
-    if (isLoggedIn()) btnSyncManual.classList.remove('opacity-50', 'pointer-events-none');
-    else btnSyncManual.classList.add('opacity-50', 'pointer-events-none');
+
+  // Tombol Sync Toggle: Sync / Lepas Sync
+  const btnSyncToggle = document.getElementById('btnSyncManual');
+  if (btnSyncToggle) {
+    if (!isLoggedIn()) {
+      btnSyncToggle.textContent = '🔄 Sync';
+      btnSyncToggle.className = 'px-3.5 py-3 rounded-xl bg-slate-200 text-slate-400 text-xs font-extrabold pointer-events-none';
+      btnSyncToggle.setAttribute('onclick', '');
+    } else if (syncAutoEnabled) {
+      btnSyncToggle.textContent = '⛔ Lepas Sync';
+      btnSyncToggle.className = 'px-3.5 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold';
+      btnSyncToggle.setAttribute('onclick', 'toggleSyncAuto()');
+    } else {
+      btnSyncToggle.textContent = '🔄 Sync';
+      btnSyncToggle.className = 'px-3.5 py-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-extrabold';
+      btnSyncToggle.setAttribute('onclick', 'toggleSyncAuto()');
+    }
   }
   const btnLogout = document.getElementById('btnLogoutKas');
   if (btnLogout) btnLogout.classList.add('hidden');
@@ -953,6 +969,30 @@ function updateStatusSyncUI() {
       statusEl.textContent = '● Belum Login';
       statusEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-500';
     }
+  }
+}
+
+// ===== AUTO-SYNC TOGGLE =====
+function muatSyncAuto() {
+  try {
+    const raw = localStorage.getItem(SYNC_AUTO_KEY);
+    syncAutoEnabled = (raw === 'off') ? false : true;
+  } catch (e) { syncAutoEnabled = true; }
+}
+
+function toggleSyncAuto() {
+  if (!isLoggedIn()) {
+    showToast('Silakan login dulu.', 'error');
+    return;
+  }
+  syncAutoEnabled = !syncAutoEnabled;
+  try { localStorage.setItem(SYNC_AUTO_KEY, syncAutoEnabled ? 'on' : 'off'); } catch (e) {}
+  updateStatusSyncUI();
+  if (syncAutoEnabled) {
+    showToast('Sync otomatis aktif. Menarik data...');
+    syncSekarangManual();
+  } else {
+    showToast('Sync otomatis dijeda. Token tetap aktif, data lokal aman.');
   }
 }
 
@@ -1025,9 +1065,12 @@ async function simpanTokenSync() {
   syncConfig = { webAppUrl: url, apiToken: token };
   try { localStorage.setItem(SYNC_CONFIG_KEY, JSON.stringify(syncConfig)); } catch (e) {}
   localStorage.setItem(LOGIN_LAST_OPEN_KEY, Date.now().toString());
+  syncAutoEnabled = true;
+  try { localStorage.setItem(SYNC_AUTO_KEY, 'on'); } catch (e) {}
   tutupModalSync();
   updateStatusSyncUI();
-  showToast('Login berhasil! Tekan Sync untuk menarik data.');
+  showToast('Login berhasil! Menarik data...');
+  setTimeout(() => syncSekarangManual(), 500);
 }
 
 function lepasSync() {
@@ -1038,6 +1081,8 @@ function lepasSync() {
       syncConfig = { webAppUrl: DEFAULT_WEBAPP_URL, apiToken: '' };
       try { localStorage.removeItem(SYNC_CONFIG_KEY); } catch (e) {}
       localStorage.removeItem(LOGIN_LAST_OPEN_KEY);
+      syncAutoEnabled = true;
+      try { localStorage.setItem(SYNC_AUTO_KEY, 'on'); } catch (e) {}
       updateStatusSyncUI();
       renderSemua();
       showToast('Berhasil logout. Data lokal tetap aman.');
@@ -1132,6 +1177,7 @@ async function tarikDataDariSheet(silent) {
 }
 
 function sinkronAwal() {
+  if (!syncAutoEnabled) return;
   if (!navigator.onLine || !isLoggedIn()) return;
   if (localResetAt > 0 && (Date.now() - localResetAt) < 24 * 60 * 60 * 1000) return;
   if (syncQueue.length > 0 || Object.values(pendingDeletedIds).flat().length > 0) jalankanSyncOtomatis(true);
@@ -1233,6 +1279,7 @@ function pulihkanDariTrash(idx) {
 function mulaiAutoSyncBerkala() {
   if (autoSyncTimer) clearInterval(autoSyncTimer);
   autoSyncTimer = setInterval(function () {
+    if (!syncAutoEnabled) return;
     if (localResetAt > 0 && (Date.now() - localResetAt) < 24 * 60 * 60 * 1000) return;
     if (navigator.onLine && isLoggedIn() && !isSyncRunning && syncQueue.length === 0) tarikDataDariSheet(true);
   }, 60000);
@@ -4601,6 +4648,7 @@ window.addEventListener('beforeunload', function (e) {
 // ===== INIT =====
 window.onload = function () {
   muatState();
+  muatSyncAuto();
   muatKonfigurasiSync();
   checkLoginSession();
   muatModeCommand();
@@ -4626,7 +4674,7 @@ window.onload = function () {
     showToast(`${parsedKasData.length} transaksi pending dipulihkan. Buka Asisten Kas untuk lanjut.`, 'success');
   }
 };
-window.addEventListener('online', function () { updateStatusSyncUI(); if (isLoggedIn()) sinkronAwal(); });
+window.addEventListener('online', function () { updateStatusSyncUI(); if (syncAutoEnabled && isLoggedIn()) sinkronAwal(); });
 window.addEventListener('offline', function () { updateStatusSyncUI(); });
 document.addEventListener('visibilitychange', function () {
   if (document.visibilityState === 'visible') checkLoginSession();
