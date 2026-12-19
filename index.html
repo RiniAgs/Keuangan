@@ -3304,6 +3304,175 @@ async function tesMegaMegaKas() {
     tutupModalVoiceKas(true);
     await delay(400);
 
+    // ==========================================
+    // FASE 12: OCR KAMUS, OPSI A (harga item), LABEL AI VISION
+    // ==========================================
+    console.log("\n📌 FASE 12: OCR Kamus, Opsi A, Label AI Vision");
+
+    syncConfig.webAppUrl = 'https://dummy.com';
+    syncConfig.apiToken = 'DUMMY_TOKEN';
+    localStorage.setItem(LOGIN_LAST_OPEN_KEY, Date.now().toString());
+    window.kompresGambarStruk = async () => 'data:image/jpeg;base64,dummy';
+
+    // 12.1 AI Vision: label keyIndex + harga per item (Opsi A)
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    scanMode = 'ai';
+    window.fetch = async (url, options) => {
+      let body = {};
+      try { body = JSON.parse(options.body); } catch(e) {}
+      if (body.action === 'scan_struk') {
+        return { json: async () => ({
+          success: true,
+          meta: { keyIndex: 2, keyName: 'GROQ_API_KEY_KAS_2' },
+          data: {
+            nominal: 12000,
+            keterangan: 'Indomaret',
+            kategori: 'Makanan & Minuman',
+            tanggal: getTodayLocalYMD(),
+            items: [
+              { nama: 'NESCAFE ICE.CF LT220', qty: 1, satuan: 'x', harga: 11700 },
+              { nama: 'PEDULI GEMA KEBAIKAN', qty: 1, satuan: 'x', harga: 300 }
+            ]
+          }
+        }) };
+      }
+      return { json: async () => ({ success: true }) };
+    };
+    await prosesScanStruk({ files: [{ name: 'a.jpg', size: 1000 }] });
+    await delay(150);
+    cek("AI Vision: chat menyebut 'AI Vision 2'",
+      document.getElementById('chatKasContainer').innerHTML.includes('AI Vision 2'));
+    cek("Opsi A: keterangan memuat harga 11.700",
+      (parsedKasData[0]?.keterangan || '').includes('11.700'));
+    cek("Opsi A: keterangan memuat harga 300",
+      (parsedKasData[0]?.keterangan || '').includes('300'));
+
+    // 12.2 OCR Kamus (meta.source = anchor)
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    scanMode = 'ocr';
+    window.fetch = async (url, options) => {
+      let body = {};
+      try { body = JSON.parse(options.body); } catch(e) {}
+      if (body.action === 'ocr_struk') {
+        return { json: async () => ({
+          success: true,
+          meta: { source: 'anchor', merchant: 'Indomaret' },
+          data: {
+            nominal: 12000,
+            keterangan: 'Indomaret',
+            kategori: 'Makanan & Minuman',
+            tanggal: getTodayLocalYMD()
+          }
+        }) };
+      }
+      return { json: async () => ({ success: true }) };
+    };
+    await prosesScanStruk({ files: [{ name: 'b.jpg', size: 1000 }] });
+    await delay(150);
+    cek("OCR Kamus: chat menyebut 'OCR Kamus'",
+      document.getElementById('chatKasContainer').innerHTML.includes('OCR Kamus'));
+
+    // 12.3 OCR + AI Text (meta.source = groq_text)
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    scanMode = 'ocr';
+    window.fetch = async (url, options) => {
+      let body = {};
+      try { body = JSON.parse(options.body); } catch(e) {}
+      if (body.action === 'ocr_struk') {
+        return { json: async () => ({
+          success: true,
+          meta: { source: 'groq_text' },
+          data: { nominal: 50000, keterangan: 'Warteg', kategori: 'Makanan & Minuman', tanggal: getTodayLocalYMD() }
+        }) };
+      }
+      return { json: async () => ({ success: true }) };
+    };
+    await prosesScanStruk({ files: [{ name: 'c.jpg', size: 1000 }] });
+    await delay(150);
+    cek("OCR + AI Text: chat menyebut 'AI Text'",
+      document.getElementById('chatKasContainer').innerHTML.includes('AI Text'));
+
+    // 12.4 OCR Google (source = regex)
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    scanMode = 'ocr';
+    window.fetch = async (url, options) => {
+      let body = {};
+      try { body = JSON.parse(options.body); } catch(e) {}
+      if (body.action === 'ocr_struk') {
+        return { json: async () => ({
+          success: true,
+          meta: { source: 'regex', merchant: '' },
+          data: { nominal: 25000, keterangan: 'Belanja Struk', kategori: 'Lainnya', tanggal: getTodayLocalYMD() }
+        }) };
+      }
+      return { json: async () => ({ success: true }) };
+    };
+    await prosesScanStruk({ files: [{ name: 'd.jpg', size: 1000 }] });
+    await delay(150);
+    cek("OCR Google: chat menyebut 'OCR Google'",
+      document.getElementById('chatKasContainer').innerHTML.includes('OCR Google'));
+
+    // 12.5 Items > 6 → "+N lainnya"
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    scanMode = 'ai';
+    const manyItems = [];
+    for (let i = 1; i <= 9; i++) {
+      manyItems.push({ nama: 'Barang ' + i, qty: 1, satuan: 'x', harga: 1000 * i });
+    }
+    window.fetch = async (url, options) => {
+      let body = {};
+      try { body = JSON.parse(options.body); } catch(e) {}
+      if (body.action === 'scan_struk') {
+        return { json: async () => ({
+          success: true,
+          meta: { keyIndex: 1 },
+          data: {
+            nominal: 45000,
+            keterangan: 'Toko Banyak Barang',
+            kategori: 'Belanja Harian',
+            tanggal: getTodayLocalYMD(),
+            items: manyItems
+          }
+        }) };
+      }
+      return { json: async () => ({ success: true }) };
+    };
+    await prosesScanStruk({ files: [{ name: 'e.jpg', size: 1000 }] });
+    await delay(150);
+    cek("Items > 6: keterangan memuat '+3 lainnya'",
+      (parsedKasData[0]?.keterangan || '').includes('+3 lainnya'));
+
+    // 12.6 Semua metode gagal → buka form manual
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+    scanMode = 'auto';
+    document.getElementById('modalTransaksi').classList.add('hidden');
+    window.fetch = async (url, options) => {
+      let body = {};
+      try { body = JSON.parse(options.body); } catch(e) {}
+      if (body.action === 'scan_struk') {
+        return { json: async () => ({ success: false, message: 'AI limit' }) };
+      }
+      if (body.action === 'ocr_struk') {
+        return { json: async () => ({ success: false, message: 'OCR limit' }) };
+      }
+      return { json: async () => ({ success: true }) };
+    };
+    await prosesScanStruk({ files: [{ name: 'f.jpg', size: 1000 }] });
+    await delay(1700);
+    cek("Semua gagal: modalTransaksi terbuka",
+      !document.getElementById('modalTransaksi').classList.contains('hidden'));
+    tutupModalTransaksi();
+    await delay(400);
+
+    parsedKasData = [];
+    kasWizard = { step: 'IDLE', data: {} };
+
   } catch (err) {
     console.error("💥 ERROR FATAL SAAT PENGUJIAN:", err);
     gagal++;
