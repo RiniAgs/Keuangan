@@ -290,6 +290,14 @@
   <!-- STATISTIK -->
   <section id="page-statistik" class="page-section">
     <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-4">
+      <div class="flex justify-between items-center mb-3">
+        <h3 class="text-sm font-extrabold text-slate-800">🩺 Diagnosis Keuangan</h3>
+        <span id="diagPeriodeBadge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-500">-</span>
+      </div>
+      <div id="listDiagnosis"></div>
+    </div>
+
+    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-4">
       <h3 class="text-sm font-extrabold text-slate-800 mb-4">Proporsi Pengeluaran</h3>
       <div class="relative w-full h-64 flex justify-center">
         <canvas id="chartPie"></canvas>
@@ -1540,6 +1548,7 @@ function konfirmasiKosongkanSemua() {
 
 // ===== STATISTIK & CHART =====
 function renderStatistik() {
+  renderDiagnosisKas();
   const rentang = getRentangPeriodeKas();
   const filtered = state.listKas.filter(item => (currentProfile === 'Semua' || item.pemilik === currentProfile) && inPeriodeKas(item.tanggal, rentang) && inFilterKas(item));
 
@@ -4157,6 +4166,294 @@ document.addEventListener('click', function(e) {
   btn.classList.add('btn-clicked');
   setTimeout(() => btn.classList.remove('btn-clicked'), 350);
 }, true);
+
+// ===== DIAGNOSIS KEUANGAN =====
+function hitungDiagnosisKas() {
+  const rentang = getRentangPeriodeKas();
+  const inProfil = (item) => currentProfile === 'Semua' || item.pemilik === currentProfile;
+  const inRange = (item) => inPeriodeKas(item.tanggal, rentang);
+
+  const listFiltered = state.listKas.filter(item => inProfil(item) && inRange(item));
+
+  let pemasukan = 0, pengeluaran = 0, tabungan = 0;
+  const byKategori = {};
+
+  listFiltered.forEach(item => {
+    const n = Number(item.nominal) || 0;
+    if (item.tipe === 'Pemasukan') pemasukan += n;
+    else if (item.tipe === 'Tabungan') tabungan += n;
+    else {
+      pengeluaran += n;
+      const kat = item.kategori || 'Lainnya';
+      byKategori[kat] = (byKategori[kat] || 0) + n;
+    }
+  });
+
+  const selisih = pemasukan - pengeluaran - tabungan;
+  const status = selisih >= 0 ? 'surplus' : 'defisit';
+  const rasioDefisit = pemasukan > 0 ? (Math.abs(selisih) / pemasukan) * 100 : 0;
+
+  // Periode sebelumnya
+  let prevRange = null;
+  if (rentang.start && rentang.end) {
+    const start = new Date(rentang.start);
+    const end = new Date(rentang.end);
+    const diffDays = Math.max(1, Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1);
+    const prevEnd = new Date(start); prevEnd.setDate(prevEnd.getDate() - 1);
+    const prevStart = new Date(prevEnd); prevStart.setDate(prevStart.getDate() - diffDays + 1);
+    prevRange = { start: toYMD(prevStart), end: toYMD(prevEnd) };
+  }
+
+  const prevByKategori = {};
+  if (prevRange) {
+    state.listKas.filter(item => inProfil(item) && inPeriodeKas(item.tanggal, prevRange) && item.tipe === 'Pengeluaran')
+      .forEach(item => {
+        const kat = item.kategori || 'Lainnya';
+        prevByKategori[kat] = (prevByKategori[kat] || 0) + (Number(item.nominal) || 0);
+      });
+  }
+
+  const deltas = [];
+  Object.keys(byKategori).forEach(kat => {
+    const curr = byKategori[kat];
+    const prev = prevByKategori[kat] || 0;
+    if (prev > 0 && curr > prev) {
+      const pct = ((curr - prev) / prev) * 100;
+      if (pct >= 20 && (curr - prev) >= 50000) {
+        deltas.push({ kategori: kat, curr, prev, pct, naik: curr - prev });
+      }
+    }
+  });
+  deltas.sort((a, b) => b.naik - a.naik);
+
+  const top3 = Object.entries(byKategori)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([kategori, nominal]) => ({
+      kategori, nominal,
+      persen: pengeluaran > 0 ? (nominal / pengeluaran) * 100 : 0
+    }));
+
+  const tagihanBelumLunas = (state.tagihanList || []).filter(t => t.status === 'Belum Lunas');
+  const totalHutang = tagihanBelumLunas.filter(t => t.tipe === 'Hutang').reduce((a, t) => a + (Number(t.nominal) || 0), 0);
+  const totalPiutang = tagihanBelumLunas.filter(t => t.tipe === 'Piutang').reduce((a, t) => a + (Number(t.nominal) || 0), 0);
+
+  const hariIni = new Date(); hariIni.setHours(0, 0, 0, 0);
+  const tigaHari = new Date(hariIni); tigaHari.setDate(tigaHari.getDate() + 3);
+  const tagihanJatuhTempo = tagihanBelumLunas.filter(t => {
+    if (!t.jatuhTempo) return false;
+    const p = t.jatuhTempo.split('-').map(Number);
+    const tgl = new Date(p[0], p[1] - 1, p[2]);
+    return tgl >= hariIni && tgl <= tigaHari;
+  });
+
+  const kecil = listFiltered.filter(item => item.tipe === 'Pengeluaran' && (Number(item.nominal) || 0) <= 20000);
+  const kecilTotal = kecil.reduce((a, i) => a + (Number(i.nominal) || 0), 0);
+  const kecilByKet = {};
+  kecil.forEach(i => {
+    const ket = String(i.keterangan || '').toLowerCase().trim();
+    if (!ket) return;
+    kecilByKet[ket] = kecilByKet[ket] || { count: 0, total: 0 };
+    kecilByKet[ket].count += 1;
+    kecilByKet[ket].total += Number(i.nominal) || 0;
+  });
+  const kecilBerulang = Object.entries(kecilByKet)
+    .filter(([, v]) => v.count >= 3 && v.total >= 50000)
+    .map(([ket, v]) => ({ keterangan: ket, count: v.count, total: v.total }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, 1);
+
+  const anggaranTerpakai = currentBudget > 0 ? (pengeluaran / currentBudget) * 100 : 0;
+
+  const today = new Date();
+  let totalPengeluaran3B = 0, totalPemasukan3B = 0;
+  for (let i = 0; i < 3; i++) {
+    const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+    const ym = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    state.listKas.filter(item => inProfil(item) && item.tanggal && item.tanggal.startsWith(ym)).forEach(item => {
+      const n = Number(item.nominal) || 0;
+      if (item.tipe === 'Pemasukan') totalPemasukan3B += n;
+      else if (item.tipe === 'Pengeluaran') totalPengeluaran3B += n;
+    });
+  }
+  const rataPengeluaranBulanan = totalPengeluaran3B / 3;
+  const rataPemasukanBulanan = totalPemasukan3B / 3;
+
+  const totalTabunganAll = state.listKas
+    .filter(item => inProfil(item) && item.tipe === 'Tabungan')
+    .reduce((a, item) => a + (Number(item.nominal) || 0), 0);
+
+  const savingsRate = pemasukan > 0 ? ((pemasukan - pengeluaran) / pemasukan) * 100 : 0;
+  const danaDaruratBulan = rataPengeluaranBulanan > 0 ? totalTabunganAll / rataPengeluaranBulanan : 0;
+  const dti = rataPemasukanBulanan > 0 ? (totalHutang / rataPemasukanBulanan) * 100 : 0;
+
+  return {
+    rentang, pemasukan, pengeluaran, tabungan, selisih, status, rasioDefisit,
+    top3, deltas, tagihanBelumLunas, tagihanJatuhTempo, totalHutang, totalPiutang,
+    kecilTotal, kecilBerulang, anggaranTerpakai,
+    savingsRate, danaDaruratBulan, dti, totalTabunganAll, rataPengeluaranBulanan
+  };
+}
+
+function renderDiagnosisKas() {
+  const c = document.getElementById('listDiagnosis');
+  const badge = document.getElementById('diagPeriodeBadge');
+  if (!c) return;
+
+  const d = hitungDiagnosisKas();
+  if (badge) badge.textContent = d.rentang.label || '-';
+
+  if (d.pemasukan === 0 && d.pengeluaran === 0 && d.tabungan === 0) {
+    c.innerHTML = '<div class="text-xs text-slate-400 text-center py-4">Belum ada transaksi pada periode ini.</div>';
+    return;
+  }
+
+  const isDefisit = d.status === 'defisit';
+  const statusColor = isDefisit ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700';
+  const statusIcon = isDefisit ? '⚠️' : '✅';
+  const statusLabel = isDefisit ? 'Defisit' : 'Surplus';
+
+  const penyebab = [];
+
+  if (isDefisit && d.tabungan > 0) {
+    const tanpaTab = d.pemasukan - d.pengeluaran;
+    if (tanpaTab >= 0) {
+      penyebab.push(`<li><b>Tabungan ${formatRupiah(d.tabungan)}</b> — tanpa ini, saldo +${formatRupiah(tanpaTab)}</li>`);
+    } else {
+      penyebab.push(`<li><b>Tabungan ${formatRupiah(d.tabungan)}</b> memperbesar defisit</li>`);
+    }
+  }
+
+  if (isDefisit && d.pengeluaran > d.pemasukan) {
+    penyebab.push(`<li>Pengeluaran melebihi pemasukan <b>${formatRupiah(d.pengeluaran - d.pemasukan)}</b></li>`);
+  }
+
+  if (d.deltas.length > 0) {
+    const t = d.deltas[0];
+    penyebab.push(`<li><b>${esc(t.kategori)}</b> naik ${Math.round(t.pct)}% (+${formatRupiah(t.naik)}) vs periode lalu</li>`);
+  }
+
+  if (currentBudget > 0 && d.anggaranTerpakai > 80) {
+    penyebab.push(`<li>Anggaran terlampaui: <b>${Math.round(d.anggaranTerpakai)}%</b> dari ${formatRupiah(currentBudget)}</li>`);
+  }
+
+  if (d.tagihanBelumLunas.length > 0) {
+    let t = `${d.tagihanBelumLunas.length} tagihan belum lunas`;
+    if (d.totalHutang > 0) t += ` (Hutang ${formatRupiah(d.totalHutang)})`;
+    if (d.tagihanJatuhTempo.length > 0) t += `, ${d.tagihanJatuhTempo.length} jatuh tempo ≤3 hari`;
+    penyebab.push(`<li>${t}</li>`);
+  }
+
+  if (d.kecilBerulang.length > 0) {
+    const kb = d.kecilBerulang[0];
+    penyebab.push(`<li>Transaksi kecil ≤Rp20rb: <b>${kb.count}x ${esc(kb.keterangan)}</b> (total ${formatRupiah(kb.total)})</li>`);
+  }
+
+  if (penyebab.length === 0 && !isDefisit) {
+    penyebab.push('<li>Tidak ada anomali signifikan. Pengeluaran wajar.</li>');
+  }
+
+  const srColor = d.savingsRate >= 30 ? 'text-emerald-600' : d.savingsRate >= 10 ? 'text-amber-600' : 'text-rose-600';
+  const srLabel = d.savingsRate >= 30 ? 'sehat' : d.savingsRate >= 10 ? 'cukup' : 'rendah';
+  const ddColor = d.danaDaruratBulan >= 6 ? 'text-emerald-600' : d.danaDaruratBulan >= 3 ? 'text-amber-600' : 'text-rose-600';
+  const ddLabel = d.danaDaruratBulan >= 6 ? 'kuat' : d.danaDaruratBulan >= 3 ? 'cukup' : 'perlu tambah';
+  const dtiColor = d.dti <= 20 ? 'text-emerald-600' : d.dti <= 35 ? 'text-amber-600' : 'text-rose-600';
+  const dtiLabel = d.dti <= 20 ? 'aman' : d.dti <= 35 ? 'waspada' : 'berisiko';
+
+  let html = '';
+  html += `<div class="flex justify-between items-center mb-3">
+    <div class="text-sm font-extrabold text-slate-800">${statusIcon} ${statusLabel}: ${formatRupiah(Math.abs(d.selisih))}</div>
+    <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${statusColor}">${Math.round(d.rasioDefisit)}% dari pemasukan</span>
+  </div>`;
+
+  html += `<div class="bg-slate-50 rounded-xl p-3 mb-3">
+    <div class="text-[11px] font-extrabold text-slate-700 mb-1.5">${isDefisit ? 'Penyebab utama:' : 'Catatan:'}</div>
+    <ul class="list-disc pl-4 text-[11px] text-slate-600 space-y-1">${penyebab.join('')}</ul>
+  </div>`;
+
+  html += `<div class="grid grid-cols-3 gap-2 mb-3">
+    <div class="p-2 rounded-lg bg-white border border-slate-100 text-center">
+      <div class="text-[9px] font-bold text-slate-500 mb-0.5">SAVINGS RATE</div>
+      <div class="text-sm font-extrabold ${srColor}">${Math.round(d.savingsRate)}%</div>
+      <div class="text-[9px] text-slate-400">${srLabel}</div>
+    </div>
+    <div class="p-2 rounded-lg bg-white border border-slate-100 text-center">
+      <div class="text-[9px] font-bold text-slate-500 mb-0.5">DANA DARURAT</div>
+      <div class="text-sm font-extrabold ${ddColor}">${d.danaDaruratBulan.toFixed(1)} bln</div>
+      <div class="text-[9px] text-slate-400">${ddLabel}</div>
+    </div>
+    <div class="p-2 rounded-lg bg-white border border-slate-100 text-center">
+      <div class="text-[9px] font-bold text-slate-500 mb-0.5">DTI</div>
+      <div class="text-sm font-extrabold ${dtiColor}">${Math.round(d.dti)}%</div>
+      <div class="text-[9px] text-slate-400">${dtiLabel}</div>
+    </div>
+  </div>`;
+
+  if (d.top3.length > 0) {
+    html += `<div class="bg-slate-50 rounded-xl p-3 mb-3">
+      <div class="text-[11px] font-extrabold text-slate-700 mb-1.5">Top 3 kategori pengeluaran:</div>
+      <div class="space-y-1">${d.top3.map(t => `
+        <div class="flex justify-between text-[11px] text-slate-600">
+          <span>${esc(t.kategori)}</span>
+          <span><b>${formatRupiah(t.nominal)}</b> (${Math.round(t.persen)}%)</span>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  }
+
+  const canAI = isLoggedIn() && navigator.onLine;
+  html += `<button type="button" id="btnSaranAI" onclick="mintaSaranKasAI()" class="w-full py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-extrabold shadow-sm ${canAI ? '' : 'opacity-50 pointer-events-none'}">🤖 Minta Saran AI</button>`;
+  html += `<div id="saranAIResult" class="mt-3"></div>`;
+
+  c.innerHTML = html;
+}
+
+async function mintaSaranKasAI() {
+  if (!isLoggedIn() || !navigator.onLine) {
+    showToast('Login & online diperlukan untuk saran AI.', 'error');
+    return;
+  }
+  const btn = document.getElementById('btnSaranAI');
+  const resultEl = document.getElementById('saranAIResult');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Meminta saran...'; btn.classList.add('btn-clicked'); }
+  if (resultEl) resultEl.innerHTML = '';
+
+  const d = hitungDiagnosisKas();
+  const summary = {
+    periode: d.rentang.label,
+    pemasukan: d.pemasukan,
+    pengeluaran: d.pengeluaran,
+    tabungan: d.tabungan,
+    selisih: d.selisih,
+    status: d.status,
+    topKategori: d.top3.map(t => ({ kategori: t.kategori, nominal: t.nominal, persen: Math.round(t.persen) })),
+    deltaKategori: d.deltas.slice(0, 3).map(t => ({ kategori: t.kategori, naik: t.naik, pct: Math.round(t.pct) })),
+    anggaran: currentBudget > 0 ? { limit: currentBudget, terpakaiPct: Math.round(d.anggaranTerpakai) } : null,
+    tagihanBelumLunas: d.tagihanBelumLunas.length,
+    totalHutang: d.totalHutang,
+    kecilBerulang: d.kecilBerulang,
+    savingsRate: Math.round(d.savingsRate),
+    danaDaruratBulan: Number(d.danaDaruratBulan.toFixed(1)),
+    dti: Math.round(d.dti)
+  };
+
+  try {
+    const resp = await fetch(syncConfig.webAppUrl, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ token: syncConfig.apiToken, action: 'saran_kas', context: summary })
+    });
+    const data = await resp.json();
+    if (data.success && data.saran) {
+      resultEl.innerHTML = `<div class="bg-indigo-50 border border-indigo-100 rounded-xl p-3 text-[11px] text-indigo-900 leading-relaxed whitespace-pre-line">${esc(data.saran)}</div>`;
+    } else {
+      resultEl.innerHTML = `<div class="bg-rose-50 border border-rose-100 rounded-xl p-3 text-[11px] text-rose-700">Gagal: ${esc(data.message || 'unknown')}</div>`;
+    }
+  } catch (err) {
+    resultEl.innerHTML = `<div class="bg-rose-50 border border-rose-100 rounded-xl p-3 text-[11px] text-rose-700">Gagal: ${esc(err.message)}</div>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🤖 Minta Saran AI'; btn.classList.remove('btn-clicked'); }
+  }
+}
 
 // ===== PERSIST PENDING (agar tidak hilang saat refresh) =====
 function simpanPendingKasKeStorage() {
