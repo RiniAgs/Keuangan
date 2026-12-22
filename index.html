@@ -298,6 +298,16 @@
     </div>
 
     <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-4">
+      <h3 class="text-sm font-extrabold text-slate-800 mb-3">📊 Ringkasan Hutang & Piutang</h3>
+      <div id="listRingkasanHutang"></div>
+    </div>
+
+    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-4">
+      <h3 class="text-sm font-extrabold text-slate-800 mb-3">💼 Ringkasan Pekerjaan</h3>
+      <div id="listRingkasanPekerjaan"></div>
+    </div>
+
+    <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 mb-4">
       <h3 class="text-sm font-extrabold text-slate-800 mb-4">Proporsi Pengeluaran</h3>
       <div class="relative w-full h-64 flex justify-center">
         <canvas id="chartPie"></canvas>
@@ -593,6 +603,33 @@
   </div>
 </div>
 
+<!-- Modal Lunasi Tagihan -->
+<div id="modalLunasiTagihan" class="fixed inset-0 z-50 hidden bg-slate-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+  <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-6 transform transition-transform translate-y-full sm:translate-y-0" id="modalLunasiTagihanContent">
+    <div class="flex justify-between items-center mb-6">
+      <h2 class="text-lg font-extrabold text-slate-900">✅ Tandai Lunas</h2>
+      <button onclick="tutupModalLunasiTagihan()" class="text-slate-400 text-2xl font-bold">&times;</button>
+    </div>
+    <form onsubmit="prosesLunasiTagihan(event)" class="space-y-4">
+      <input type="hidden" id="lunasiTagihanId">
+      <div class="bg-slate-50 rounded-xl p-3 border border-slate-200">
+        <div class="text-xs text-slate-600 mb-1">Tagihan:</div>
+        <div class="text-sm font-bold text-slate-800" id="lunasiNama">-</div>
+        <div class="text-xs text-slate-500 mt-1">Tipe: <span id="lunasiTipe">-</span> • Nominal: <span id="lunasiNominal">-</span></div>
+      </div>
+      <div>
+        <label class="block text-xs font-bold text-slate-600 mb-1">Tanggal Lunas</label>
+        <input type="date" id="lunasiTanggal" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold outline-none">
+      </div>
+      <div class="text-[10px] text-slate-500">
+        Setelah lunas, akan tercatat di <b>Pemasukan/Pengeluaran</b>:
+        <span id="lunasiPengaruh" class="font-bold">-</span>
+      </div>
+      <button type="submit" id="btnLunasiSubmit" class="w-full py-3.5 rounded-xl bg-emerald-600 text-white font-extrabold text-sm mt-2">✅ Tandai Lunas</button>
+    </form>
+  </div>
+</div>
+
 <!-- Modal Pilih Sumber Foto -->
 <div id="modalSumberFoto" class="fixed inset-0 z-[80] hidden bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
   <div class="bg-white rounded-2xl max-w-xs w-full p-4 shadow-xl space-y-2">
@@ -658,6 +695,8 @@
             <option>Gaji / Pemasukan</option><option>Pekerjaan</option>
             <option>Pendidikan</option><option>Kesehatan</option>
             <option>Hiburan</option>
+            <option>Pinjaman Masuk</option><option>Pinjaman Keluar</option>
+            <option>Pelunasan Hutang</option><option>Pelunasan Piutang</option>
             <option>Tabungan (Cash)</option><option>Tabungan (Rekening)</option>
             <option>Lainnya</option>
           </select>
@@ -1597,6 +1636,8 @@ function konfirmasiKosongkanSemua() {
 // ===== STATISTIK & CHART =====
 function renderStatistik() {
   renderDiagnosisKas();
+  renderRingkasanHutangKas();
+  renderRingkasanPekerjaanKas();
   const rentang = getRentangPeriodeKas();
   const filtered = state.listKas.filter(item => (currentProfile === 'Semua' || item.pemilik === currentProfile) && inPeriodeKas(item.tanggal, rentang) && inFilterKas(item));
 
@@ -2722,19 +2763,44 @@ function eksekusiKonfirmasiKas(indices = null) {
       if (['hutang', 'piutang', 'tagihan'].includes(data.intent)) {
         let tipeTagihan = 'Hutang';
         if (data.intent === 'piutang') tipeTagihan = 'Piutang';
+        const idTagihan = 'TGH-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+        const isBill = data.intent === 'tagihan';
 
         state.tagihanList.push({
-          id: 'TGH-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          id: idTagihan,
           nama: data.keterangan || 'Tanpa Nama',
           tipe: tipeTagihan,
           nominal: data.nominal,
           tanggal: data.tanggal || getTodayLocalYMD(),
           jatuhTempo: data.jatuhTempo || getTodayLocalYMD(),
           status: 'Belum Lunas',
-          catatan: data.intent === 'tagihan' ? 'Dibuat via Suara' : '',
-          updatedAt: now
+          catatan: isBill ? 'Dibuat via Suara' : '',
+          updatedAt: now,
+          isBill: isBill
         });
         savedTagihanCount++;
+
+        // Cashflow hanya untuk hutang/piutang (bukan tagihan/bill)
+        if (!isBill) {
+          const pemilik = currentProfile === 'Semua' ? 'Bersama' : currentProfile;
+          const tipeKas = tipeTagihan === 'Piutang' ? 'Pengeluaran' : 'Pemasukan';
+          const kategori = tipeTagihan === 'Piutang' ? 'Pinjaman Keluar' : 'Pinjaman Masuk';
+          const keterangan = (tipeTagihan === 'Piutang' ? 'Piutang ke ' : 'Hutang ke ') + (data.keterangan || '');
+          const kasBaru = {
+            id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            tipe: tipeKas,
+            nominal: data.nominal,
+            tanggal: data.tanggal || getTodayLocalYMD(),
+            jam: jam,
+            kategori: kategori,
+            keterangan: keterangan,
+            pemilik: pemilik,
+            tagihanId: idTagihan,
+            updatedAt: now
+          };
+          state.listKas.push(kasBaru);
+          savedListKas.push(kasBaru);
+        }
       } else {
         const tipeKas = data.intent === 'pemasukan' ? 'Pemasukan' : data.intent === 'tabungan' ? 'Tabungan' : 'Pengeluaran';
         const itemBaru = {
@@ -3023,6 +3089,7 @@ async function tesMegaMegaKas() {
     console.log("\n📌 FASE 2: Tagihan & Hutang");
     bukaHalaman('tagihan'); await delay(50);
 
+    const listKasBeforeHutang = state.listKas.length;
     bukaModalTagihan();
     document.getElementById('inputNamaTagihan').value = 'Hutang Budi';
     document.getElementById('inputNominalTagihan').value = '200.000';
@@ -3033,10 +3100,20 @@ async function tesMegaMegaKas() {
     cek("Tambah Tagihan", state.tagihanList.length === 1);
 
     const idTagihan = state.tagihanList[0].id;
+    cek("Hutang tercatat sebagai Pemasukan (Pinjaman Masuk)",
+      state.listKas.some(x => x.tagihanId === idTagihan && x.tipe === 'Pemasukan' && x.kategori === 'Pinjaman Masuk'));
+    cek("List kas bertambah setelah hutang", state.listKas.length === listKasBeforeHutang + 1);
+
     lunasiTagihan(idTagihan);
-    document.getElementById('confirmYesBtn').click();
+    await delay(50);
+    cek("Modal Lunasi terbuka", !document.getElementById('modalLunasiTagihan').classList.contains('hidden'));
+    document.getElementById('lunasiTanggal').value = getTodayLocalYMD();
+    prosesLunasiTagihan({ preventDefault: () => {} });
     await delay(50);
     cek("Lunasi Tagihan", state.tagihanList[0].status === 'Lunas');
+    cek("tanggalLunas tersimpan", state.tagihanList[0].tanggalLunas === getTodayLocalYMD());
+    cek("Pelunasan tercatat sebagai Pengeluaran (Pelunasan Hutang)",
+      state.listKas.some(x => x.tagihanId === idTagihan && x.tipe === 'Pengeluaran' && x.kategori === 'Pelunasan Hutang'));
     cek("Badge Notif Hilang", document.getElementById('badgeNotifTagihan').classList.contains('hidden'));
 
     // ==========================================
@@ -3697,6 +3774,55 @@ async function tesMegaMegaKas() {
     state = { listKas: [], tagihanList: [], kamusList: [] };
     simpanState();
 
+    // ==========================================
+    // FASE 14: CASHFLOW PINJAMAN & DIAGNOSIS RIIL
+    // ==========================================
+    console.log("\n📌 FASE 14: Cashflow Pinjaman, Diagnosis Riil & Ringkasan");
+
+    state = { listKas: [], tagihanList: [], kamusList: [] };
+    const _t14 = getTodayLocalYMD();
+    state.listKas.push({ id: 'F14-P1', tipe: 'Pemasukan', nominal: 5000000, tanggal: _t14, jam: '08:00', kategori: 'Gaji / Pemasukan', keterangan: 'Gaji', pemilik: 'Bersama', updatedAt: new Date().toISOString() });
+    state.listKas.push({ id: 'F14-E1', tipe: 'Pengeluaran', nominal: 3000000, tanggal: _t14, jam: '10:00', kategori: 'Makanan & Minuman', keterangan: 'Makan', pemilik: 'Bersama', updatedAt: new Date().toISOString() });
+    state.listKas.push({ id: 'F14-H1', tipe: 'Pemasukan', nominal: 2000000, tanggal: _t14, jam: '11:00', kategori: 'Pinjaman Masuk', keterangan: 'Hutang ke Budi', pemilik: 'Bersama', tagihanId: 'T14-H1', updatedAt: new Date().toISOString() });
+    state.tagihanList.push({ id: 'T14-H1', tanggal: _t14, nama: 'Budi', tipe: 'Hutang', nominal: 2000000, jatuhTempo: _t14, status: 'Belum Lunas', catatan: '', updatedAt: new Date().toISOString(), isBill: false });
+    state.listKas.push({ id: 'F14-PI1', tipe: 'Pengeluaran', nominal: 1000000, tanggal: _t14, jam: '12:00', kategori: 'Pinjaman Keluar', keterangan: 'Piutang ke Ani', pemilik: 'Bersama', tagihanId: 'T14-PI1', updatedAt: new Date().toISOString() });
+    state.tagihanList.push({ id: 'T14-PI1', tanggal: _t14, nama: 'Ani', tipe: 'Piutang', nominal: 1000000, jatuhTempo: _t14, status: 'Belum Lunas', catatan: '', updatedAt: new Date().toISOString(), isBill: false });
+
+    periodeKas = 'harian';
+    document.getElementById('tanggalAcuanKas').value = _t14;
+    setPeriodeKas('harian');
+    await delay(50);
+
+    const diag14 = hitungDiagnosisKas();
+    cek("F14: pemasukan cash 7jt", diag14.pemasukan === 7000000);
+    cek("F14: pemasukanRiil 5jt", diag14.pemasukanRiil === 5000000);
+    cek("F14: pengeluaran cash 4jt", diag14.pengeluaran === 4000000);
+    cek("F14: pengeluaranRiil 3jt", diag14.pengeluaranRiil === 3000000);
+    cek("F14: pinjamanMasuk 2jt", diag14.pinjamanMasuk === 2000000);
+    cek("F14: pinjamanKeluar 1jt", diag14.pinjamanKeluar === 1000000);
+    cek("F14: selisihRiil 2jt", diag14.selisihRiil === 2000000);
+    cek("F14: selisih cash 3jt", diag14.selisih === 3000000);
+    cek("F14: top3 tidak termasuk Pinjaman",
+      diag14.top3.every(t => !['Pinjaman Masuk','Pinjaman Keluar','Pelunasan Hutang','Pelunasan Piutang'].includes(t.kategori)));
+
+    renderRingkasanHutangKas();
+    const hpiHTML = document.getElementById('listRingkasanHutang').innerHTML;
+    cek("F14: Ringkasan Hutang/Piutang tampil", hpiHTML.includes('HUTANG'));
+    cek("F14: total Hutang 2jt", hpiHTML.includes('2.000.000'));
+    cek("F14: total Piutang 1jt", hpiHTML.includes('1.000.000'));
+
+    renderRingkasanPekerjaanKas();
+    cek("F14: Ringkasan Pekerjaan placeholder kosong",
+      document.getElementById('listRingkasanPekerjaan').innerHTML.includes('Belum ada'));
+
+    state.listKas.push({ id: 'F14-W1', tipe: 'Pengeluaran', nominal: 500000, tanggal: _t14, jam: '14:00', kategori: 'Pekerjaan', keterangan: 'Petty cash', pemilik: 'Bersama', updatedAt: new Date().toISOString() });
+    renderRingkasanPekerjaanKas();
+    cek("F14: Ringkasan Pekerjaan menampilkan 500rb",
+      document.getElementById('listRingkasanPekerjaan').innerHTML.includes('500.000'));
+
+    state = { listKas: [], tagihanList: [], kamusList: [] };
+    simpanState();
+
   } catch (err) {
     console.error("💥 ERROR FATAL SAAT PENGUJIAN:", err);
     gagal++;
@@ -3733,6 +3859,7 @@ async function tesMegaMegaKas() {
     tutupModalVoiceKas(true);
     tutupModalTransaksi();
     tutupModalTagihan();
+    tutupModalLunasiTagihan();
 
     window.fetch = originalFetch;
     if (originalKompres) window.kompresGambarStruk = originalKompres;
@@ -3849,15 +3976,34 @@ function simpanTagihan(e) {
   }
 
   const now = getWaktuLokal();
+  const idTagihan = 'TGH-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
   state.tagihanList.push({
-    id: 'TGH-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-    tanggal, nama, tipe, nominal, jatuhTempo, catatan,
-    status: 'Belum Lunas', updatedAt: now
+    id: idTagihan, tanggal, nama, tipe, nominal, jatuhTempo, catatan,
+    status: 'Belum Lunas', updatedAt: now, isBill: false
   });
+
+  // Cashflow otomatis: Hutang -> Pemasukan, Piutang -> Pengeluaran
+  const pemilik = currentProfile === 'Semua' ? 'Bersama' : currentProfile;
+  let tipeKas, kategori, keterangan;
+  if (tipe === 'Piutang') {
+    tipeKas = 'Pengeluaran';
+    kategori = 'Pinjaman Keluar';
+    keterangan = 'Piutang ke ' + nama;
+  } else {
+    tipeKas = 'Pemasukan';
+    kategori = 'Pinjaman Masuk';
+    keterangan = 'Hutang ke ' + nama;
+  }
+  const kasBaru = {
+    id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    tipe: tipeKas, nominal, tanggal, jam: new Date().toTimeString().slice(0, 5),
+    kategori, keterangan, pemilik, tagihanId: idTagihan, updatedAt: now
+  };
+  state.listKas.push(kasBaru);
 
   simpanState();
   simpanAntreanSync('tambahTagihan', { nama });
-  renderSemua();
+  if (typeof pastikanItemTerlihat === 'function') pastikanItemTerlihat([kasBaru]); else renderSemua();
 
   const sisaPending = hapusItemPendingYangDiedit();
 
@@ -3891,14 +4037,74 @@ function simpanTagihan(e) {
 function lunasiTagihan(id) {
   const item = state.tagihanList.find(x => x.id === id);
   if (!item) return;
-  bukaModalKonfirmasi('Lunasi Tagihan', `Tandai "${item.nama}" sebagai Lunas?`, function() {
-    item.status = 'Lunas';
-    item.updatedAt = getWaktuLokal();
-    simpanState();
-    simpanAntreanSync('editTagihan', { id });
-    renderSemua();
-    showToast('Tagihan Lunas!');
-  });
+  if (item.status === 'Lunas') { showToast('Tagihan sudah lunas.', 'error'); return; }
+  bukaModalLunasi(id);
+}
+
+function bukaModalLunasi(id) {
+  const item = state.tagihanList.find(x => x.id === id);
+  if (!item) return;
+  document.getElementById('lunasiTagihanId').value = item.id;
+  document.getElementById('lunasiNama').textContent = item.nama || '-';
+  document.getElementById('lunasiTipe').textContent = item.tipe || '-';
+  document.getElementById('lunasiNominal').textContent = formatRupiah(item.nominal || 0);
+  document.getElementById('lunasiTanggal').value = getTodayLocalYMD();
+  const pengaruh = item.tipe === 'Piutang'
+    ? 'Pemasukan (Pelunasan Piutang)'
+    : (item.isBill ? 'Pengeluaran (Tagihan)' : 'Pengeluaran (Pelunasan Hutang)');
+  document.getElementById('lunasiPengaruh').textContent = pengaruh;
+  document.getElementById('modalLunasiTagihan').classList.remove('hidden');
+  setTimeout(() => document.getElementById('modalLunasiTagihanContent').classList.remove('translate-y-full'), 10);
+}
+
+function tutupModalLunasiTagihan() {
+  document.getElementById('modalLunasiTagihanContent').classList.add('translate-y-full');
+  setTimeout(() => document.getElementById('modalLunasiTagihan').classList.add('hidden'), 300);
+}
+
+function prosesLunasiTagihan(e) {
+  e.preventDefault();
+  const id = document.getElementById('lunasiTagihanId').value;
+  const tanggal = document.getElementById('lunasiTanggal').value;
+  const item = state.tagihanList.find(x => x.id === id);
+  if (!item) return;
+  if (item.status === 'Lunas') { showToast('Tagihan sudah lunas.', 'error'); tutupModalLunasiTagihan(); return; }
+
+  const now = getWaktuLokal();
+  item.status = 'Lunas';
+  item.tanggalLunas = tanggal;
+  item.updatedAt = now;
+
+  const nominal = Number(item.nominal) || 0;
+  const pemilik = currentProfile === 'Semua' ? 'Bersama' : currentProfile;
+  let tipeKas, kategori, keterangan;
+  if (item.tipe === 'Piutang') {
+    tipeKas = 'Pemasukan';
+    kategori = 'Pelunasan Piutang';
+    keterangan = 'Terima pelunasan dari ' + (item.nama || '');
+  } else {
+    tipeKas = 'Pengeluaran';
+    kategori = item.isBill ? 'Tagihan (Listrik/Air)' : 'Pelunasan Hutang';
+    keterangan = item.isBill ? ('Bayar ' + (item.nama || '')) : ('Bayar hutang ke ' + (item.nama || ''));
+  }
+  const kasBaru = {
+    id: 'KAS-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    tipe: tipeKas,
+    nominal: nominal,
+    tanggal: tanggal || getTodayLocalYMD(),
+    jam: new Date().toTimeString().slice(0, 5),
+    kategori: kategori,
+    keterangan: keterangan.trim(),
+    pemilik: pemilik,
+    tagihanId: item.id,
+    updatedAt: now
+  };
+  state.listKas.push(kasBaru);
+  simpanState();
+  simpanAntreanSync('lunasTagihan', { id: item.id });
+  if (typeof pastikanItemTerlihat === 'function') pastikanItemTerlihat([kasBaru]); else renderSemua();
+  tutupModalLunasiTagihan();
+  showToast('Tagihan Lunas & tercatat di ' + tipeKas + '.');
 }
 
 function hapusTagihan(id) {
@@ -3906,10 +4112,16 @@ function hapusTagihan(id) {
   if (!item) return;
   bukaModalKonfirmasi('Hapus Tagihan', `Hapus tagihan "${item.nama}"?`, function() {
     trashBin.push({ sheetKey: 'tagihanList', data: item, deletedAt: getWaktuLokal() });
+    const related = state.listKas.filter(x => x.tagihanId === id);
+    related.forEach(x => {
+      trashBin.push({ sheetKey: 'listKas', data: x, deletedAt: getWaktuLokal() });
+      catatHapus('listKas', x.id);
+    });
+    state.listKas = state.listKas.filter(x => x.tagihanId !== id);
     simpanTrash();
     state.tagihanList = state.tagihanList.filter(x => x.id !== id);
     catatHapus('tagihanList', id);
-    simpanState(); renderSemua(); showToast('Tagihan dihapus.');
+    simpanState(); renderSemua(); showToast('Tagihan & catatan kas terkait dihapus.');
   });
 }
 
@@ -4390,21 +4602,36 @@ function hitungDiagnosisKas() {
 
   const listFiltered = state.listKas.filter(item => inProfil(item) && inRange(item));
 
+  const isPinjamanKat = (kat) => ['Pinjaman Masuk', 'Pinjaman Keluar', 'Pelunasan Hutang', 'Pelunasan Piutang'].includes(kat || '');
+
   let pemasukan = 0, pengeluaran = 0, tabungan = 0;
+  let pemasukanRiil = 0, pengeluaranRiil = 0;
+  let pinjamanMasuk = 0, pinjamanKeluar = 0, pelunasanHutang = 0, pelunasanPiutang = 0;
   const byKategori = {};
 
   listFiltered.forEach(item => {
     const n = Number(item.nominal) || 0;
-    if (item.tipe === 'Pemasukan') pemasukan += n;
-    else if (item.tipe === 'Tabungan') tabungan += n;
-    else {
+    const kat = item.kategori || 'Lainnya';
+    if (item.tipe === 'Pemasukan') {
+      pemasukan += n;
+      if (kat === 'Pinjaman Masuk') pinjamanMasuk += n;
+      else if (kat === 'Pelunasan Piutang') pelunasanPiutang += n;
+      else pemasukanRiil += n;
+    } else if (item.tipe === 'Tabungan') {
+      tabungan += n;
+    } else {
       pengeluaran += n;
-      const kat = item.kategori || 'Lainnya';
-      byKategori[kat] = (byKategori[kat] || 0) + n;
+      if (kat === 'Pinjaman Keluar') pinjamanKeluar += n;
+      else if (kat === 'Pelunasan Hutang') pelunasanHutang += n;
+      else {
+        pengeluaranRiil += n;
+        byKategori[kat] = (byKategori[kat] || 0) + n;
+      }
     }
   });
 
   const selisih = pemasukan - pengeluaran - tabungan;
+  const selisihRiil = pemasukanRiil - pengeluaranRiil - tabungan;
   const status = selisih >= 0 ? 'surplus' : 'defisit';
   const rasioDefisit = pemasukan > 0 ? (Math.abs(selisih) / pemasukan) * 100 : 0;
 
@@ -4462,7 +4689,7 @@ function hitungDiagnosisKas() {
     return tgl >= hariIni && tgl <= tigaHari;
   });
 
-  const kecil = listFiltered.filter(item => item.tipe === 'Pengeluaran' && (Number(item.nominal) || 0) <= 20000);
+  const kecil = listFiltered.filter(item => item.tipe === 'Pengeluaran' && !isPinjamanKat(item.kategori) && (Number(item.nominal) || 0) <= 20000);
   const kecilTotal = kecil.reduce((a, i) => a + (Number(i.nominal) || 0), 0);
   const kecilByKet = {};
   kecil.forEach(i => {
@@ -4487,6 +4714,8 @@ function hitungDiagnosisKas() {
     const ym = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
     state.listKas.filter(item => inProfil(item) && item.tanggal && item.tanggal.startsWith(ym)).forEach(item => {
       const n = Number(item.nominal) || 0;
+      const kat = item.kategori || '';
+      if (isPinjamanKat(kat)) return;
       if (item.tipe === 'Pemasukan') totalPemasukan3B += n;
       else if (item.tipe === 'Pengeluaran') totalPengeluaran3B += n;
     });
@@ -4498,12 +4727,15 @@ function hitungDiagnosisKas() {
     .filter(item => inProfil(item) && item.tipe === 'Tabungan')
     .reduce((a, item) => a + (Number(item.nominal) || 0), 0);
 
-  const savingsRate = pemasukan > 0 ? ((pemasukan - pengeluaran) / pemasukan) * 100 : 0;
+  // Rasio pakai angka RIIL (tanpa pinjaman)
+  const savingsRate = pemasukanRiil > 0 ? ((pemasukanRiil - pengeluaranRiil) / pemasukanRiil) * 100 : 0;
   const danaDaruratBulan = rataPengeluaranBulanan > 0 ? totalTabunganAll / rataPengeluaranBulanan : 0;
   const dti = rataPemasukanBulanan > 0 ? (totalHutang / rataPemasukanBulanan) * 100 : 0;
 
   return {
     rentang, pemasukan, pengeluaran, tabungan, selisih, status, rasioDefisit,
+    pemasukanRiil, pengeluaranRiil, selisihRiil,
+    pinjamanMasuk, pinjamanKeluar, pelunasanHutang, pelunasanPiutang,
     top3, deltas, tagihanBelumLunas, tagihanJatuhTempo, totalHutang, totalPiutang,
     kecilTotal, kecilBerulang, anggaranTerpakai,
     savingsRate, danaDaruratBulan, dti, totalTabunganAll, rataPengeluaranBulanan
@@ -4536,6 +4768,13 @@ function renderDiagnosisKas() {
       penyebab.push(`<li><b>Tabungan ${formatRupiah(d.tabungan)}</b> — tanpa ini, saldo +${formatRupiah(tanpaTab)}</li>`);
     } else {
       penyebab.push(`<li><b>Tabungan ${formatRupiah(d.tabungan)}</b> memperbesar defisit</li>`);
+    }
+  }
+
+  if (isDefisit) {
+    const pinN = (d.pinjamanMasuk + d.pelunasanPiutang) - (d.pinjamanKeluar + d.pelunasanHutang);
+    if (pinN < 0) {
+      penyebab.push(`<li><b>Pinjaman keluar/pelunasan ${formatRupiah(Math.abs(pinN))}</b> — mengurangi kas</li>`);
     }
   }
 
@@ -4579,6 +4818,29 @@ function renderDiagnosisKas() {
   html += `<div class="flex justify-between items-center mb-3">
     <div class="text-sm font-extrabold text-slate-800">${statusIcon} ${statusLabel}: ${formatRupiah(Math.abs(d.selisih))}</div>
     <span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold ${statusColor}">${Math.round(d.rasioDefisit)}% dari pemasukan</span>
+  </div>`;
+
+  // Breakdown 3 kolom: operasional, pinjaman, tabungan
+  const opNet = d.pemasukanRiil - d.pengeluaranRiil - d.tabungan;
+  const pinNet = (d.pinjamanMasuk + d.pelunasanPiutang) - (d.pinjamanKeluar + d.pelunasanHutang);
+  const fmtShort = (n) => (n >= 0 ? '+' : '-') + Math.abs(n).toLocaleString('id-ID');
+  const clrNet = (n) => n >= 0 ? 'text-emerald-600' : 'text-rose-600';
+  html += `<div class="grid grid-cols-3 gap-2 mb-3">
+    <div class="p-2 rounded-lg bg-slate-50 border border-slate-100 text-center">
+      <div class="text-[9px] font-bold text-slate-500 mb-0.5">OPERASIONAL</div>
+      <div class="text-[11px] font-extrabold ${clrNet(opNet)}">${fmtShort(opNet)}</div>
+      <div class="text-[8px] text-slate-400">riil</div>
+    </div>
+    <div class="p-2 rounded-lg bg-slate-50 border border-slate-100 text-center">
+      <div class="text-[9px] font-bold text-slate-500 mb-0.5">PINJAMAN</div>
+      <div class="text-[11px] font-extrabold ${clrNet(pinNet)}">${fmtShort(pinNet)}</div>
+      <div class="text-[8px] text-slate-400">hutang/piutang</div>
+    </div>
+    <div class="p-2 rounded-lg bg-slate-50 border border-slate-100 text-center">
+      <div class="text-[9px] font-bold text-slate-500 mb-0.5">TABUNGAN</div>
+      <div class="text-[11px] font-extrabold text-slate-700">${d.tabungan > 0 ? '-' + Math.abs(d.tabungan).toLocaleString('id-ID') : '0'}</div>
+      <div class="text-[8px] text-slate-400">cash/rekening</div>
+    </div>
   </div>`;
 
   html += `<div class="bg-slate-50 rounded-xl p-3 mb-3">
@@ -4668,6 +4930,136 @@ async function mintaSaranKasAI() {
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = '🤖 Minta Saran AI'; btn.classList.remove('btn-clicked'); }
   }
+}
+
+function renderRingkasanHutangKas() {
+  const c = document.getElementById('listRingkasanHutang');
+  if (!c) return;
+
+  const list = (state.tagihanList || []).filter(t => t.status === 'Belum Lunas');
+  const hutangList = list.filter(t => t.tipe === 'Hutang');
+  const piutangList = list.filter(t => t.tipe === 'Piutang');
+  const totalHutang = hutangList.reduce((a, t) => a + (Number(t.nominal) || 0), 0);
+  const totalPiutang = piutangList.reduce((a, t) => a + (Number(t.nominal) || 0), 0);
+  const netto = totalPiutang - totalHutang;
+
+  const today = getTodayLocalYMD();
+  const lewatTempo = list.filter(t => t.jatuhTempo && t.jatuhTempo < today);
+
+  const grouped = {};
+  list.forEach(t => {
+    const key = (t.tipe + '|' + (t.nama || '').toLowerCase()).trim();
+    if (!grouped[key]) grouped[key] = { nama: t.nama || '-', tipe: t.tipe, total: 0, count: 0 };
+    grouped[key].total += Number(t.nominal) || 0;
+    grouped[key].count += 1;
+  });
+  const top = Object.values(grouped).sort((a, b) => b.total - a.total).slice(0, 5);
+
+  if (list.length === 0) {
+    c.innerHTML = '<div class="text-xs text-slate-400 text-center py-3">Tidak ada hutang atau piutang yang belum lunas.</div>';
+    return;
+  }
+
+  const nettoColor = netto >= 0 ? 'text-emerald-600' : 'text-rose-600';
+  const nettoLabel = netto >= 0 ? 'Piutang lebih besar' : 'Hutang lebih besar';
+
+  let html = '';
+  html += `<div class="grid grid-cols-3 gap-2 mb-3">
+    <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-100 text-center">
+      <div class="text-[9px] font-bold text-rose-700 mb-0.5">HUTANG</div>
+      <div class="text-sm font-extrabold text-rose-700">${formatRupiah(totalHutang)}</div>
+      <div class="text-[9px] text-rose-500">${hutangList.length} tagihan</div>
+    </div>
+    <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100 text-center">
+      <div class="text-[9px] font-bold text-emerald-700 mb-0.5">PIUTANG</div>
+      <div class="text-sm font-extrabold text-emerald-700">${formatRupiah(totalPiutang)}</div>
+      <div class="text-[9px] text-emerald-500">${piutangList.length} tagihan</div>
+    </div>
+    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-center">
+      <div class="text-[9px] font-bold text-slate-700 mb-0.5">NETTO</div>
+      <div class="text-sm font-extrabold ${nettoColor}">${formatRupiah(netto)}</div>
+      <div class="text-[9px] text-slate-500">${nettoLabel}</div>
+    </div>
+  </div>`;
+
+  if (lewatTempo.length > 0) {
+    html += `<div class="bg-rose-50 border border-rose-200 rounded-xl p-2.5 mb-3 text-[11px] text-rose-800">⚠️ <b>${lewatTempo.length} tagihan lewat jatuh tempo</b></div>`;
+  }
+
+  if (top.length > 0) {
+    html += '<div class="space-y-1.5">';
+    top.forEach(g => {
+      const warna = g.tipe === 'Hutang' ? 'text-rose-600' : 'text-emerald-600';
+      const icon = g.tipe === 'Hutang' ? '📤' : '📥';
+      html += `<div class="flex justify-between items-center text-[11px]">
+        <span class="text-slate-700">${icon} ${esc(g.nama)} ${g.count > 1 ? '<span class="text-slate-400">(' + g.count + 'x)</span>' : ''}</span>
+        <span class="font-bold ${warna}">${formatRupiah(g.total)}</span>
+      </div>`;
+    });
+    html += '</div>';
+  }
+  c.innerHTML = html;
+}
+
+function renderRingkasanPekerjaanKas() {
+  const c = document.getElementById('listRingkasanPekerjaan');
+  if (!c) return;
+
+  const rentang = getRentangPeriodeKas();
+  const inProfil = (item) => currentProfile === 'Semua' || item.pemilik === currentProfile;
+  const inRange = (item) => inPeriodeKas(item.tanggal, rentang);
+
+  const list = state.listKas.filter(item =>
+    inProfil(item) && inRange(item) && (item.kategori || '') === 'Pekerjaan'
+  );
+
+  if (list.length === 0) {
+    c.innerHTML = '<div class="text-xs text-slate-400 text-center py-3">Belum ada transaksi kategori Pekerjaan di periode ini.</div>';
+    return;
+  }
+
+  let totalKeluar = 0, totalMasuk = 0, countKeluar = 0, countMasuk = 0;
+  list.forEach(item => {
+    const n = Number(item.nominal) || 0;
+    if (item.tipe === 'Pemasukan') { totalMasuk += n; countMasuk++; }
+    else if (item.tipe === 'Pengeluaran') { totalKeluar += n; countKeluar++; }
+  });
+
+  let html = '';
+  html += `<div class="grid grid-cols-2 gap-2 mb-3">
+    <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-100 text-center">
+      <div class="text-[9px] font-bold text-amber-700 mb-0.5">PENGELUARAN</div>
+      <div class="text-sm font-extrabold text-amber-700">${formatRupiah(totalKeluar)}</div>
+      <div class="text-[9px] text-amber-500">${countKeluar} transaksi</div>
+    </div>
+    <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-100 text-center">
+      <div class="text-[9px] font-bold text-emerald-700 mb-0.5">PEMASUKAN</div>
+      <div class="text-sm font-extrabold text-emerald-700">${formatRupiah(totalMasuk)}</div>
+      <div class="text-[9px] text-emerald-500">${countMasuk} transaksi</div>
+    </div>
+  </div>`;
+
+  const grouped = {};
+  list.forEach(item => {
+    const key = (item.keterangan || '').toLowerCase().trim();
+    if (!key) return;
+    if (!grouped[key]) grouped[key] = { keterangan: item.keterangan, total: 0, count: 0, tipe: item.tipe };
+    grouped[key].total += Number(item.nominal) || 0;
+    grouped[key].count += 1;
+  });
+  const top = Object.values(grouped).sort((a, b) => b.total - a.total).slice(0, 3);
+
+  if (top.length > 0) {
+    html += '<div class="space-y-1">';
+    top.forEach(g => {
+      html += `<div class="flex justify-between items-center text-[11px]">
+        <span class="text-slate-700 truncate">${esc(g.keterangan)} <span class="text-slate-400">(${g.count}x)</span></span>
+        <span class="font-bold text-slate-800">${formatRupiah(g.total)}</span>
+      </div>`;
+    });
+    html += '</div>';
+  }
+  c.innerHTML = html;
 }
 
 // ===== PERSIST PENDING (agar tidak hilang saat refresh) =====
