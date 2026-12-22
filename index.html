@@ -655,8 +655,9 @@
           <select id="inputKategori" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold outline-none">
             <option>Makanan & Minuman</option><option>Transportasi</option>
             <option>Belanja Harian</option><option>Tagihan (Listrik/Air)</option>
-            <option>Gaji / Pemasukan</option><option>Pendidikan</option>
-            <option>Kesehatan</option><option>Hiburan</option>
+            <option>Gaji / Pemasukan</option><option>Pekerjaan</option>
+            <option>Pendidikan</option><option>Kesehatan</option>
+            <option>Hiburan</option>
             <option>Tabungan (Cash)</option><option>Tabungan (Rekening)</option>
             <option>Lainnya</option>
           </select>
@@ -1882,6 +1883,18 @@ const DEFAULT_KAMUS_KAS = [
   {jenis:'kategori', frasa:'gaji', kategori:'Gaji / Pemasukan'},
   {jenis:'kategori', frasa:'listrik', kategori:'Tagihan (Listrik/Air)'},
   {jenis:'kategori', frasa:'nabung', kategori:'Tabungan (Cash)'},
+  {jenis:'kategori', frasa:'petty cash', kategori:'Pekerjaan'},
+  {jenis:'kategori', frasa:'uang muka', kategori:'Pekerjaan'},
+  {jenis:'kategori', frasa:'iuran kebersihan', kategori:'Pekerjaan'},
+  {jenis:'kategori', frasa:'kebersihan', kategori:'Pekerjaan'},
+  {jenis:'kategori', frasa:'sampah', kategori:'Pekerjaan'},
+  {jenis:'kategori', frasa:'paid promote', kategori:'Pekerjaan'},
+  {jenis:'kategori', frasa:'endorse', kategori:'Pekerjaan'},
+  {jenis:'kategori', frasa:'iklan', kategori:'Pekerjaan'},
+  {jenis:'kategori', frasa:'reimburse', kategori:'Pekerjaan'},
+  {jenis:'kategori', frasa:'reimbusement', kategori:'Pekerjaan'},
+  {jenis:'kategori', frasa:'penggantian', kategori:'Pekerjaan'},
+  {jenis:'kategori', frasa:'operasional kantor', kategori:'Pekerjaan'},
   {jenis:'hutang', frasa:'hutang', kategori:''},
   {jenis:'hutang', frasa:'pinjam uang', kategori:''},
   {jenis:'piutang', frasa:'piutang', kategori:''},
@@ -2521,15 +2534,14 @@ function renderPendingKasCards() {
     else if (p.intent === 'tagihan') label = '🧾 Tagihan';
 
     return `
-      <div class="flex items-start justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm">
+      <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-sm">
         <div class="min-w-0 flex-1">
-          <div class="text-[11px] font-extrabold text-slate-800 truncate">${idx + 1}. ${esc(p.keterangan || 'Tanpa Keterangan')}</div>
-          <div class="text-[10px] font-bold text-slate-700 mt-0.5">${label} · Rp ${Number(p.nominal || 0).toLocaleString('id-ID')}</div>
-          <div class="text-[9px] text-slate-500 mt-0.5 truncate">${esc(p.kategori || 'Lainnya')} · ${formatTanggal(p.tanggal || getTodayLocalYMD())}${p.jatuhTempo ? ' · Tempo ' + formatTanggal(p.jatuhTempo) : ''}</div>
+          <div class="text-[10px] font-extrabold text-slate-800 truncate">${idx + 1}. ${esc(p.keterangan || 'Tanpa Keterangan')}</div>
+          <div class="text-[9px] text-slate-500 truncate">${label} • Rp ${Number(p.nominal || 0).toLocaleString('id-ID')} • ${esc(p.kategori || 'Lainnya')} • ${formatTanggal(p.tanggal || getTodayLocalYMD())}${p.jatuhTempo ? ' • Tempo ' + formatTanggal(p.jatuhTempo) : ''}</div>
         </div>
         <div class="flex items-center gap-1 shrink-0">
-          <button type="button" onclick="bukaModalDariVoice(${idx})" class="px-2 py-1 rounded-lg bg-blue-50 text-blue-600 text-[10px] font-bold">✏️</button>
-          <button type="button" onclick="hapusPendingKas(${idx})" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 text-[10px] font-bold">🗑️</button>
+          <button type="button" onclick="bukaModalDariVoice(${idx})" class="px-1.5 py-1 rounded-lg bg-blue-50 text-blue-600 text-[9px] font-bold">✏️</button>
+          <button type="button" onclick="hapusPendingKas(${idx})" class="px-1.5 py-1 rounded-lg bg-rose-50 text-rose-600 text-[9px] font-bold">🗑️</button>
         </div>
       </div>
     `;
@@ -2557,32 +2569,59 @@ function tampilkanKonfirmasi(sumber) {
 
   simpanPendingKasKeStorage();
 
-  const total = parsedKasData.reduce((a, p) => a + (Number(p.nominal) || 0), 0);
+  let totalMasuk = 0, totalKeluar = 0, totalTabungan = 0, totalHutangPiutang = 0;
+  parsedKasData.forEach(p => {
+    const nom = Number(p.nominal) || 0;
+    if (p.intent === 'pemasukan') totalMasuk += nom;
+    else if (p.intent === 'tabungan') totalTabungan += nom;
+    else if (['hutang','piutang','tagihan'].includes(p.intent)) totalHutangPiutang += nom;
+    else totalKeluar += nom;
+  });
 
   const lines = [];
   lines.push('📝 RANGKUMAN TRANSAKSI');
   lines.push('━━━━━━━━━━━━━━━━━━━━');
   if (sumber) lines.push('Sumber: ' + sumber);
   lines.push('Jumlah: ' + n + ' transaksi');
-  lines.push('Total : ' + formatRupiah(total));
+  lines.push('');
+  lines.push('Ringkasan:');
+  if (totalMasuk > 0) lines.push('  ⬇️ Pemasukan      : ' + formatRupiah(totalMasuk));
+  if (totalKeluar > 0) lines.push('  ⬆️ Pengeluaran    : ' + formatRupiah(totalKeluar));
+  if (totalTabungan > 0) lines.push('  💰 Tabungan       : ' + formatRupiah(totalTabungan));
+  if (totalHutangPiutang > 0) lines.push('  📋 Hutang/Piutang : ' + formatRupiah(totalHutangPiutang));
   lines.push('');
 
   parsedKasData.forEach((p, idx) => {
-    let labelTipe = '⬆️ Keluar';
-    if (p.intent === 'pemasukan') labelTipe = '⬇️ Masuk';
-    else if (p.intent === 'tabungan') labelTipe = '💰 Tabungan';
-    else if (p.intent === 'hutang') labelTipe = '📤 Hutang';
-    else if (p.intent === 'piutang') labelTipe = '📥 Piutang';
-    else if (p.intent === 'tagihan') labelTipe = '🧾 Tagihan';
+    const isHutangPiutang = ['hutang','piutang','tagihan'].includes(p.intent);
+    const isTabungan = p.intent === 'tabungan';
+
+    let labelTipe = '⬆️ Pengeluaran';
+    if (p.intent === 'pemasukan') labelTipe = '⬇️ Pemasukan';
+    else if (isTabungan) labelTipe = '💰 Tabungan';
+    else if (p.intent === 'hutang') labelTipe = '📤 Hutang (Saya berutang)';
+    else if (p.intent === 'piutang') labelTipe = '📥 Piutang (Orang berutang)';
+    else if (p.intent === 'tagihan') labelTipe = '🧾 Tagihan (Wajib bayar)';
 
     lines.push('Transaksi ' + (idx + 1) + ' dari ' + n);
     lines.push('────────────────────');
     lines.push('Jenis      : ' + labelTipe);
     lines.push('Nominal    : ' + formatRupiah(p.nominal || 0));
-    lines.push('Keterangan : ' + (p.keterangan || '-'));
-    lines.push('Kategori   : ' + (p.kategori || 'Lainnya'));
+    if (isHutangPiutang) {
+      lines.push('Pihak      : ' + (p.keterangan || '-'));
+    } else {
+      lines.push('Keterangan : ' + (p.keterangan || '-'));
+    }
+    if (p.kategori && p.kategori !== 'Lainnya') {
+      lines.push('Kategori   : ' + p.kategori);
+    }
     lines.push('Tanggal    : ' + formatTanggal(p.tanggal || getTodayLocalYMD()));
     if (p.jatuhTempo) lines.push('Jatuh Tempo: ' + formatTanggal(p.jatuhTempo));
+
+    if (isHutangPiutang) {
+      lines.push('→ Disimpan di halaman Tagihan (tidak mengubah Saldo harian)');
+    } else if (isTabungan) {
+      lines.push('→ Mengurangi Saldo harian, dipindah ke Tabungan');
+    }
     lines.push('');
   });
 
